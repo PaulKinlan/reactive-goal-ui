@@ -342,6 +342,81 @@
       </div>
     </section>
 
+    <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+        <h2>What You Actually Write With This Pattern</h2>
+        <p class="blueprint-intro">
+          Static multi-page wizard forms force users through fields already answered in intake prose, while push-based prompt chains recompute every downstream node on minor wording edits. Declaring a target goal DAG and running <code>solveGoalFrontier()</code> extracts canonical facts, diffs changes for Salsa early cutoff, generates form fields strictly for missing leaves, and unlocks ready branches independently.
+        </p>
+      </div>
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Rigid eager multi-page wizard or blind downstream prompt push
+renderWizardSteps(["origin", "destination", "dates", "budget", "pace", "visa"]);
+
+intakeEl.addEventListener("input", async (e) =&gt; {
+  // Pushes entire prompt pipeline on every wording edit
+  const flights = await runPrompt("flightEstimate", e.target.value);
+  const hotels = await runPrompt("hotelEstimate", e.target.value);
+  // Runs visa step even for domestic trips or incomplete branches
+  const visa = await runPrompt("visaChecklist", flights, hotels);
+});</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Declarative goal schema + backward-chaining minimal frontier
+const extraction = extractFactsFromText("book-trip", intakeText, prevFacts);
+const frontier = solveGoalFrontier(
+  "book-trip",
+  extraction.canonicalFacts,
+  cache,
+  extraction.diff.changedKeys, // [] on paraphrase -&gt; early cutoff
+);
+
+// Render DOM inputs strictly for frontier.missingLeaves
+renderMinimalForm(frontier.missingLeaves);
+// Pull each branch in frontier.readyToPull independently
+for (const nodeId of frontier.readyToPull) pullGoalNodeStream(nodeId);</code></pre>
+        </div>
+      </div>
+      <details class="blueprint-details" open>
+        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/goal-solver.js — Canonical diff &amp; conditional predicate pruning
+export function canonicalFactDiff(packId, prevFacts = {}, nextFacts = {}) {
+  // ...compares canonicalPrev[node.id] !== canonicalNext[node.id] per leaf
+  return { canonicalPrev, canonicalNext, changedKeys, unchangedKeys, earlyCutoff: changedKeys.length === 0 };
+}
+const isActive = !node.when || node.when.fn(canonicalFacts);
+if (entry &amp;&amp; entry.inputSignature !== signatures.get(node.id)) dirtySeeds.add(node.id);
+
+// src/worker.ts — /api/extract-facts &amp; /api/pull-goal-node prerequisite gate
+if (url.pathname === '/api/extract-facts') {
+  const extraction = extractFactsFromText(packId, text, prevFacts);
+  const frontier = solveGoalFrontier(packId, extraction.canonicalFacts, cache, extraction.diff.changedKeys);
+  return jsonResponse({ canonicalFacts: extraction.canonicalFacts, diff: extraction.diff, frontierSummary });
+}
+if (nodeState.blockedBy.length &gt; 0) {
+  return jsonResponse({ error: `Derived node "${nodeId}" is blocked...`, blockedBy: nodeState.blockedBy }, 422);
+}</code></pre>
+      </details>
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Fixed-order wizard pages asking redundant questions, imperative form show/hide conditionals, and full-pipeline invalidation when prose phrasing changes.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>Typed leaf normalizers, <code>canonicalFactDiff()</code> equality checks, <code>node.when</code> conditional predicates, transitive <code>inputSignature</code> dirtying, and independent <code>readyToPull</code> branch unlocking.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform gaps remaining</span>
+          <p>HTML forms and Constraint Validation do not express goal dependency graphs, backward-chaining missing-leaf frontiers, or schema-normalized memo tables; client and Worker code must maintain the DAG solver and extraction validator.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="wire-group" aria-label="Runtime telemetry and schema inspection">
       <details class="wire-details" name="wire" open>
         <summary class="wire-summary">

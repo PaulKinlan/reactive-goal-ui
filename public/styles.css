@@ -54,6 +54,11 @@ body {
   color: var(--ink);
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 a {
   color: var(--accent);
   text-decoration-thickness: 1px;
@@ -114,11 +119,18 @@ a:hover {
 }
 
 .page-shell {
+  width: 100%;
   max-width: 1220px;
   margin: 0 auto;
   padding: 1.75rem 1.5rem 3.5rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
+}
+
+.page-shell > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hero {
@@ -235,8 +247,13 @@ h1 {
   color: var(--ink-muted);
 }
 
+.dag-scroll,
 .arch-diagram-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .arch-svg {
@@ -382,6 +399,9 @@ h1 {
   border-radius: 0 0 var(--radius) var(--radius);
   padding: 1.25rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 1.25rem;
 }
 
@@ -396,6 +416,9 @@ h1 {
   font-size: 0.86rem;
   font-weight: 500;
   cursor: pointer;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
@@ -476,7 +499,19 @@ h1 {
   border-radius: var(--radius);
   padding: 1rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 0.75rem;
+}
+
+.tab-panel > *,
+.subcard > *,
+.workspace-split > *,
+.panel-header > *,
+.wire-body > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .subcard-title {
@@ -554,7 +589,7 @@ select:user-invalid {
 
 .facts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(195px, 100%), 1fr));
   gap: 0.65rem;
 }
 
@@ -564,6 +599,9 @@ select:user-invalid {
   border-radius: 5px;
   padding: 0.55rem 0.7rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 0.25rem;
 }
 
@@ -678,7 +716,11 @@ select:user-invalid {
 }
 
 .dag-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   background: var(--surface-subtle);
@@ -687,7 +729,7 @@ select:user-invalid {
 
 .dag-svg {
   width: 100%;
-  min-width: 780px;
+  min-width: 680px;
   height: auto;
   display: block;
 }
@@ -788,11 +830,15 @@ select:user-invalid {
   border-radius: 5px;
   padding: 0.75rem 0.9rem;
   font-size: 0.85rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .artifacts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
   gap: 0.85rem;
 }
 
@@ -802,6 +848,9 @@ select:user-invalid {
   border-radius: var(--radius);
   padding: 0.9rem 1rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 0.55rem;
   align-content: start;
 }
@@ -840,6 +889,10 @@ select:user-invalid {
   margin: 0;
   font-size: 0.85rem;
   color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .artifact-fields {
@@ -853,6 +906,10 @@ select:user-invalid {
   color: var(--ink-muted);
   display: grid;
   gap: 0.2rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .artifact-blocked-note {
@@ -860,6 +917,10 @@ select:user-invalid {
   font-size: 0.82rem;
   color: var(--warn);
   font-family: var(--font-mono);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .limits-grid {
@@ -873,6 +934,10 @@ select:user-invalid {
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   padding: 0.95rem 1.05rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .limits-col h3 {
@@ -891,6 +956,9 @@ select:user-invalid {
 
 .wire-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 0.75rem;
 }
 
@@ -919,6 +987,9 @@ select:user-invalid {
 .wire-body {
   padding: 0.85rem 1rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 0.75rem;
 }
 
@@ -989,5 +1060,127 @@ select:user-invalid {
 @media (max-width: 560px) {
   .metrics-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dev-blueprint {
+  background: #ffffff;
+  border: 1px solid #cfc8b8;
+  border-top: 4px solid #1d4ed8;
+  border-radius: 10px;
+  padding: 20px;
+  margin: 24px 0;
+  color: #161614;
+}
+.blueprint-header {
+  margin-bottom: 16px;
+}
+.blueprint-eyebrow {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #1d4ed8;
+  margin-bottom: 6px;
+}
+.dev-blueprint h2 {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+  color: #161614;
+}
+.blueprint-intro {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: #3f3f46;
+}
+.blueprint-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.blueprint-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.blueprint-col-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.blueprint-label-today {
+  color: #991b1b;
+}
+.blueprint-label-future {
+  color: #0f766e;
+}
+.dev-blueprint pre.blueprint-code {
+  margin: 0;
+  padding: 12px 14px;
+  background: #18181b;
+  color: #f4f4f5;
+  border-radius: 8px;
+  border: 1px solid #27272a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.79rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre;
+  flex: 1;
+}
+.blueprint-details {
+  margin: 14px 0 16px;
+  border: 1px solid #e4dfd3;
+  border-radius: 8px;
+  background: #faf8f4;
+  padding: 10px 12px;
+}
+.blueprint-details > summary {
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #161614;
+  margin-bottom: 8px;
+}
+.blueprint-shifts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.blueprint-shift-card {
+  background: #faf8f4;
+  border: 1px solid #e4dfd3;
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.blueprint-shift-label {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #0f766e;
+  margin-bottom: 5px;
+}
+.blueprint-shift-card p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #27272a;
+}
+@media (max-width: 900px) {
+  .blueprint-compare,
+  .blueprint-shifts {
+    grid-template-columns: 1fr;
   }
 }
