@@ -180,6 +180,10 @@ h1 {
   padding: 1rem 1.15rem;
 }
 
+.why-callout-item {
+  min-width: 0;
+}
+
 .why-callout-item h2 {
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -193,12 +197,14 @@ h1 {
   margin: 0;
   font-size: 0.88rem;
   color: var(--ink-muted);
+  overflow-wrap: anywhere;
 }
 
 .concept-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
+  margin-bottom: 1rem;
 }
 
 .concept-card {
@@ -206,10 +212,12 @@ h1 {
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   padding: 1rem 1.15rem;
+  min-width: 0;
 }
 
-.concept-card h2 {
-  font-size: 1.15rem;
+.concept-card h2,
+.concept-card h3 {
+  font-size: 1.05rem;
   margin-bottom: 0.45rem;
 }
 
@@ -224,6 +232,7 @@ h1 {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
   padding: 1.15rem 1.25rem;
+  min-width: 0;
 }
 
 .panel-header {
@@ -258,7 +267,7 @@ h1 {
 
 .arch-svg {
   width: 100%;
-  min-width: 720px;
+  min-width: 600px;
   height: auto;
   display: block;
 }
@@ -322,6 +331,7 @@ h1 {
   flex-direction: column;
   justify-content: space-between;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .try-card strong {
@@ -569,6 +579,7 @@ select:user-invalid {
   border-left: 4px solid var(--warn);
   border-radius: 5px;
   padding: 0.7rem 0.85rem;
+  min-width: 0;
 }
 
 .frontier-empty {
@@ -638,6 +649,7 @@ select:user-invalid {
   border: 1px solid var(--hairline);
   border-radius: 5px;
   padding: 0.55rem 0.7rem;
+  min-width: 0;
 }
 
 .metric-label {
@@ -729,7 +741,7 @@ select:user-invalid {
 
 .dag-svg {
   width: 100%;
-  min-width: 680px;
+  min-width: 600px;
   height: auto;
   display: block;
 }
@@ -927,6 +939,7 @@ select:user-invalid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+  margin-top: 1rem;
 }
 
 .limits-col {
@@ -998,6 +1011,7 @@ select:user-invalid {
   padding: 0.85rem 1rem;
   background: #18181b;
   color: #f4f4f5;
+  border: 1px solid #27272a;
   border-radius: 5px;
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -1006,6 +1020,13 @@ select:user-invalid {
   max-height: 22rem;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.code-view code {
+  background: transparent;
+  color: #f4f4f5;
+  font-family: inherit;
+  font-size: inherit;
 }
 
 .tok-ts {
@@ -1041,6 +1062,7 @@ select:user-invalid {
   font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--ink-muted);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 960px) {
@@ -1049,11 +1071,28 @@ select:user-invalid {
   .try-grid,
   .workspace-split,
   .limits-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .metrics-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 740px) {
+  .topbar {
+    padding: 0.65rem 0.9rem;
+  }
+
+  .page-shell {
+    padding: 1.1rem 0.9rem 2.5rem;
+    gap: 1.15rem;
+  }
+
+  .panel,
+  .tab-panel,
+  .dev-blueprint {
+    padding: 0.95rem;
   }
 }
 
@@ -1150,6 +1189,7 @@ select:user-invalid {
   border-radius: 8px;
   background: #faf8f4;
   padding: 10px 12px;
+  min-width: 0;
 }
 .blueprint-details > summary {
   cursor: pointer;
@@ -1190,7 +1230,7 @@ select:user-invalid {
 @media (max-width: 900px) {
   .blueprint-compare,
   .blueprint-shifts {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1271,3 +1311,20 @@ select:user-invalid {
 .live-demo-anchor {
   scroll-margin-top: 16px;
 }
+
+.badge,
+.blueprint-file-link {
+  overflow-wrap: anywhere;
+}
+
+.hl-kw { color: #c084fc; font-weight: 500; }
+.hl-str { color: #86efac; }
+.hl-cm { color: #a1a1aa; font-style: italic; }
+.hl-num { color: #fdba74; }
+.hl-fn { color: #7dd3fc; }
+.hl-tag { color: #f9a8d4; }
+.hl-attr { color: #fde047; }
+.hl-key { color: #93c5fd; }
+.hl-hdr { color: #5eead4; font-weight: 500; }
+.hl-ok { color: #4ade80; font-weight: 600; }
+.hl-deny { color: #fca5a5; font-weight: 600; }

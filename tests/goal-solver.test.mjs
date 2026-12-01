@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   GOAL_PACKS,
@@ -10,6 +13,9 @@ import {
   synthesizeDerivedArtifact,
 } from '../public/lib/goal-solver.js';
 import worker from '../src/worker.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
 
 function buildFullCache(packId, facts, revision = 1) {
   let cache = commitFactsToCache(packId, facts, {}, revision);
@@ -223,12 +229,31 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
     },
   };
 
-  it('GET / emits strict CSP including frame-ancestors', async () => {
-    const res = await worker.fetch(new Request('https://example.workers.dev/'), mockEnv);
-    assert.equal(res.status, 200);
-    const csp = res.headers.get('Content-Security-Policy') ?? '';
-    assert.match(csp, /script-src 'self'/);
-    assert.match(csp, /frame-ancestors 'self' https:\/\/aifoc\.us/);
+  it('GET / and /index.html emit strict CSP with frame-ancestors, no X-Frame-Options, and no-cache headers', async () => {
+    for (const docPath of ['/', '/index.html']) {
+      const res = await worker.fetch(new Request(`https://example.workers.dev${docPath}`), mockEnv);
+      assert.equal(res.status, 200);
+      const csp = res.headers.get('Content-Security-Policy') ?? '';
+      assert.match(csp, /script-src 'self'/);
+      assert.match(
+        csp,
+        /frame-ancestors 'self' https:\/\/aifoc\.us https:\/\/\*\.aifoc\.us http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/,
+      );
+      assert.equal(res.headers.get('X-Frame-Options'), null);
+      assert.equal(res.headers.get('Cache-Control'), 'no-cache');
+    }
+
+    for (const assetPath of [
+      '/styles.css',
+      '/app.js',
+      '/lib/goal-solver.js',
+      '/lib/syntax-highlight.js',
+    ]) {
+      const res = await worker.fetch(new Request(`https://example.workers.dev${assetPath}`), mockEnv);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('Cache-Control'), 'no-cache');
+      assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+    }
   });
 
   it('POST /api/extract-facts returns canonical JSON and diff metadata', async () => {
@@ -323,5 +348,27 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
       remaining.push(next.value);
     }
     assert.ok(remaining.length < 3);
+  });
+});
+
+describe('7. Security & no-HTML-sink hygiene', () => {
+  it('keeps all public assets free of unsafe HTML/script sinks and inline handlers', async () => {
+    const publicFiles = [
+      'public/index.html',
+      'public/app.js',
+      'public/lib/goal-solver.js',
+      'public/lib/syntax-highlight.js',
+    ];
+    const sinkRe = /\b(innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|srcdoc|createContextualFragment|document\.write|eval)\b|\bnew\s+Function\b/;
+    for (const rel of publicFiles) {
+      const content = await fs.readFile(path.join(rootDir, rel), 'utf8');
+      assert.equal(sinkRe.test(content), false, `${rel} must not contain unsafe HTML/script sinks`);
+      if (rel.endsWith('.html')) {
+        assert.equal(/\sstyle="/i.test(content), false, 'index.html must not contain inline style');
+        assert.equal(/<style[\s>]/i.test(content), false, 'index.html must not contain <style>');
+        assert.equal(/\son[a-z]+\s*=/i.test(content), false, 'index.html must not contain inline on* handlers');
+        assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(content), false, 'index.html must not contain inline <script>');
+      }
+    }
   });
 });

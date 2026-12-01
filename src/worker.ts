@@ -29,7 +29,17 @@ function withDocumentSecurityHeaders(baseHeaders: Headers): Headers {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+  headers.set('Cache-Control', 'no-cache');
+  headers.delete('X-Frame-Options');
   return headers;
+}
+
+function isNoCacheStaticAsset(pathname: string): boolean {
+  return (
+    pathname === '/styles.css' ||
+    pathname === '/app.js' ||
+    pathname.startsWith('/lib/')
+  );
 }
 
 /**
@@ -334,6 +344,9 @@ export default {
       const staticResponse = await env.ASSETS.fetch(request);
       const headers = new Headers(staticResponse.headers);
       headers.set('X-Content-Type-Options', 'nosniff');
+      if (isNoCacheStaticAsset(url.pathname)) {
+        headers.set('Cache-Control', 'no-cache');
+      }
       return new Response(staticResponse.body, {
         status: staticResponse.status,
         statusText: staticResponse.statusText,

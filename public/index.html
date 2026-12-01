@@ -28,267 +28,54 @@
 
   <main class="page-shell">
     <section class="hero">
-      <p class="eyebrow">Interactive Edge Architecture Lab · Backward-Chaining Reactivity</p>
+      <p class="eyebrow">Interactive Edge Architecture Lab &middot; Backward-Chaining Reactivity</p>
       <h1>Goal-Driven Pull &amp; Backward-Chaining Reactivity</h1>
       <p class="hero-lead">
-        Instead of pushing every raw text edit blindly through an entire pipeline, this prototype declares a target goal DAG, diffs canonicalized facts against the schema, renders a DOM form strictly for missing leaf inputs, evaluates conditional predicates, and invalidates only transitive dependents on change.
+        Instead of pushing every raw text edit through an entire prompt pipeline, this lab declares a target goal DAG, diffs canonicalized facts against the schema, renders a DOM form strictly for the minimal missing leaf frontier, evaluates conditional predicates, and invalidates only transitive dependents on change.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Why this lab exists and what it is useful for">
+    <section class="why-callout" aria-label="Problem statement and falsifiable hypothesis">
       <div class="why-callout-item">
-        <h2>Why this exists</h2>
+        <h2>The problem</h2>
         <p>
-          Push-based prompt chains re-run unrelated downstream steps on any wording edit and ask users for inputs already present in intake prose.
+          Forward push prompt chains re-run unrelated downstream steps whenever wording changes, while static multi-page forms ask users for details already present in intake text.
         </p>
       </div>
       <div class="why-callout-item">
-        <h2>What it is good for</h2>
+        <h2>Hypothesis</h2>
         <p>
-          Inspecting minimal missing-frontier form generation, conditional sub-goal pruning, Salsa-style early cutoff on paraphrases, and independent branch unlocking.
+          Backward-chaining from a target goal schema (<code>solveGoalFrontier</code>) renders smaller missing-input forms and invalidates fewer downstream computations on partial edits than forward-push prompt chains.
         </p>
       </div>
       <div class="why-callout-item">
-        <h2>What to try first</h2>
+        <h2>Confirm vs. falsify</h2>
         <p>
-          Extract the default Tokyo trip intake, observe the 2-field minimal form, test a zero-invalidation paraphrase, then switch destination to Paris to watch selective invalidation.
+          <strong>Confirm:</strong> upfront facts omit already-known inputs, paraphrases trigger 0 invalidations, and changing <code>destination</code> keeps <code>dates</code> and <code>budget</code> cached. <strong>Falsify:</strong> extraction errors cause oscillating forms that overwrite user-filled controls.
         </p>
       </div>
     </section>
+
     <nav class="lab-jump-bar" aria-label="Quick section navigation">
-      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Code &amp; Page Setup</a>
-      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Skip to Live Interactive Demo</a>
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Live Experiment</a>
+      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
+      <a class="jump-pill jump-pill-demo" href="#architecture">Architecture &amp; Tradeoffs</a>
     </nav>
-    <section id="developer-code" class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
-      <div class="blueprint-header">
-        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
-        <h2>What You Actually Write With This Pattern</h2>
-        <p class="blueprint-intro">
-          Static multi-page wizard forms force users through fields already answered in intake prose, while push-based prompt chains recompute every downstream node on minor wording edits. Declaring a target goal DAG and running <code>solveGoalFrontier()</code> extracts canonical facts, diffs changes for Salsa early cutoff, generates form fields strictly for missing leaves, and unlocks ready branches independently.
-        </p>
-        <div class="blueprint-files" aria-label="Real implementation source files">
-          <span class="blueprint-files-label">Real source files:</span>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/lib/goal-solver.js" target="_blank" rel="noopener noreferrer">public/lib/goal-solver.js</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
-        </div>
-      </div>
-      <div class="blueprint-compare">
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// Rigid eager multi-page wizard or blind downstream prompt push
-renderWizardSteps(["origin", "destination", "dates", "budget", "pace", "visa"]);
 
-intakeEl.addEventListener("input", async (e) =&gt; {
-  // Pushes entire prompt pipeline on every wording edit
-  const flights = await runPrompt("flightEstimate", e.target.value);
-  const hotels = await runPrompt("hotelEstimate", e.target.value);
-  // Runs visa step even for domestic trips or incomplete branches
-  const visa = await runPrompt("visaChecklist", flights, hotels);
-});</code></pre>
-        </div>
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// Declarative goal schema + backward-chaining minimal frontier
-const extraction = extractFactsFromText("book-trip", intakeText, prevFacts);
-const frontier = solveGoalFrontier(
-  "book-trip",
-  extraction.canonicalFacts,
-  cache,
-  extraction.diff.changedKeys, // [] on paraphrase -&gt; early cutoff
-);
-
-// Render DOM inputs strictly for frontier.missingLeaves
-renderMinimalForm(frontier.missingLeaves);
-// Pull each branch in frontier.readyToPull independently
-for (const nodeId of frontier.readyToPull) pullGoalNodeStream(nodeId);</code></pre>
-        </div>
-      </div>
-      <details class="blueprint-details blueprint-setup" open>
-        <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
-        <p class="blueprint-setup-note">End-to-end setup: dynamic frontier form and DAG containers in <code>public/index.html</code>, the complete <code>GOAL_PACKS['book-trip']</code> dependency schema from <code>public/lib/goal-solver.js</code>, and Worker prerequisite validation in <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
-        <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
-&lt;textarea id="complex-intake"&gt;&lt;/textarea&gt;
-&lt;button type="button" id="complex-extract-btn"&gt;Extract Known Facts&lt;/button&gt;
-&lt;form class="frontier-form" id="complex-frontier-form"&gt;&lt;/form&gt;
-&lt;div class="facts-grid" id="complex-facts-grid"&gt;&lt;/div&gt;
-&lt;div class="dag-scroll" id="complex-dag-container"&gt;&lt;/div&gt;
-&lt;div class="artifacts-grid" id="complex-artifacts-grid"&gt;&lt;/div&gt;
-
-// 2. Complete GOAL_PACKS['book-trip'] Schema (verbatim from public/lib/goal-solver.js)
-export const GOAL_PACKS = {
-  'book-trip': {
-    id: 'book-trip',
-    title: 'Book a Trip',
-    nodes: [
-      { id: 'origin', label: 'Origin City', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'city' },
-      { id: 'destination', label: 'Destination City', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'city' },
-      { id: 'dates', label: 'Dates &amp; Duration', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'dates' },
-      { id: 'budget', label: 'Total Budget', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'currency' },
-      { id: 'pace', label: 'Daily Pace', kind: 'leaf', column: 0, inputType: 'select', normalizer: 'enum', options: ['relaxed', 'balanced', 'packed'] },
-      { id: 'international', label: 'International Travel', kind: 'leaf', column: 0, inputType: 'boolean', normalizer: 'boolean' },
-      {
-        id: 'passportExpiry', label: 'Passport Expiry Date', kind: 'leaf', column: 1, inputType: 'text', normalizer: 'text',
-        when: { factKey: 'international', equals: true, description: 'international === true', fn: (facts) =&gt; facts.international === true },
-      },
-      { id: 'flightEstimate', label: 'Flight Estimate', kind: 'derived', column: 1, deps: ['origin', 'destination', 'dates'], artifactTitle: '1. Flight Route &amp; Fare Band', artifactOrder: 1 },
-      {
-        id: 'visaCheck', label: 'Visa &amp; Entry Check', kind: 'derived', column: 2, deps: ['origin', 'destination', 'international', 'passportExpiry'],
-        artifactTitle: '2. Passport &amp; Entry Compliance', artifactOrder: 2,
-        when: { factKey: 'international', equals: true, description: 'international === true', fn: (facts) =&gt; facts.international === true },
-      },
-      { id: 'itinerary', label: 'Final Trip Itinerary', kind: 'derived', column: 3, deps: ['flightEstimate', 'budget', 'pace', 'international', 'visaCheck'], artifactTitle: '3. Day-by-Day Trip Itinerary', artifactOrder: 3 },
-    ],
-  },
-};
-
-// 3. Page Bootstrap &amp; Worker Prerequisite Gate (public/app.js + src/worker.ts)
-const res = await fetch('/api/extract-facts', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ packId, text, prevFacts, cache: state.cache }),
-});
-const solved = solveGoalFrontier(packId, state.facts, state.cache, changedKeys);
-renderMissingFrontierForm(dom.complexFrontierForm, packId, solved); // Populates #complex-frontier-form
-// Derived nodes stream only after all activeDeps resolve:
-const pullRes = await fetch('/api/pull-goal-node', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ packId, nodeId, facts: state.facts, cache: state.cache }),
-});
-// src/worker.ts rejects incomplete branches with HTTP 422 before opening NDJSON stream:
-if (nodeState.blockedBy.length &gt; 0) {
-  return jsonResponse({ error: `Derived node "${nodeId}" is blocked by unsatisfied prerequisites.`, blockedBy: nodeState.blockedBy }, 422);
-}</code></pre>
-      </details>
-      <details class="blueprint-details">
-        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-        <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/goal-solver.js — Canonical diff &amp; conditional predicate pruning
-export function canonicalFactDiff(packId, prevFacts = {}, nextFacts = {}) {
-  // ...compares canonicalPrev[node.id] !== canonicalNext[node.id] per leaf
-  return { canonicalPrev, canonicalNext, changedKeys, unchangedKeys, earlyCutoff: changedKeys.length === 0 };
-}
-const isActive = !node.when || node.when.fn(canonicalFacts);
-if (entry &amp;&amp; entry.inputSignature !== signatures.get(node.id)) dirtySeeds.add(node.id);
-
-// src/worker.ts — /api/extract-facts &amp; /api/pull-goal-node prerequisite gate
-if (url.pathname === '/api/extract-facts') {
-  const extraction = extractFactsFromText(packId, text, prevFacts);
-  const frontier = solveGoalFrontier(packId, extraction.canonicalFacts, cache, extraction.diff.changedKeys);
-  return jsonResponse({ canonicalFacts: extraction.canonicalFacts, diff: extraction.diff, frontierSummary });
-}
-if (nodeState.blockedBy.length &gt; 0) {
-  return jsonResponse({ error: `Derived node "${nodeId}" is blocked...`, blockedBy: nodeState.blockedBy }, 422);
-}</code></pre>
-      </details>
-      <div class="blueprint-shifts">
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What disappears</span>
-          <p>Fixed-order wizard pages asking redundant questions, imperative form show/hide conditionals, and full-pipeline invalidation when prose phrasing changes.</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What becomes explicit</span>
-          <p>Typed leaf normalizers, <code>canonicalFactDiff()</code> equality checks, <code>node.when</code> conditional predicates, transitive <code>inputSignature</code> dirtying, and independent <code>readyToPull</code> branch unlocking.</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">Platform gaps remaining</span>
-          <p>HTML forms and Constraint Validation do not express goal dependency graphs, backward-chaining missing-leaf frontiers, or schema-normalized memo tables; client and Worker code must maintain the DAG solver and extraction validator.</p>
-        </div>
-      </div>
-    </section>
     <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
-
-    <section class="concept-grid" aria-label="Core mechanism">
-      <article class="concept-card">
-        <h2>1. The Problem</h2>
-        <p>
-          Forward push pipelines treat the prompt as an opaque string: rephrasing a sentence invalidates every downstream artifact, and static forms re-request facts the user already stated.
-        </p>
-      </article>
-      <article class="concept-card">
-        <h2>2. The Goal</h2>
-        <p>
-          Pull backward from a typed goal schema so the UI requests only missing leaf facts, unlocks finished branches early, and keeps unaffected sibling memos cached.
-        </p>
-      </article>
-      <article class="concept-card">
-        <h2>3. How It Works</h2>
-        <p>
-          The solver normalizes extracted facts into canonical signatures, evaluates predicate rules to add or prune conditional sub-goals, and traverses downstream DAG edges for exact invalidation.
-        </p>
-      </article>
-    </section>
-
-    <section class="panel" aria-label="Backward-chaining architecture diagram">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Runtime Architecture: Pull Frontier &amp; Early Cutoff</h2>
-          <p class="panel-subtitle">Flow from declarative goal schema through canonical diff, conditional sub-goal pruning, and NDJSON node synthesis.</p>
-        </div>
-      </div>
-      <div class="arch-diagram-wrap">
-        <svg class="arch-svg" viewBox="0 0 980 180" role="img" aria-labelledby="arch-diagram-title">
-          <title id="arch-diagram-title">Backward-chaining goal resolution flow diagram</title>
-          <defs>
-            <marker id="arch-arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#57534e" />
-            </marker>
-            <marker id="arch-cutoff-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
-            </marker>
-          </defs>
-
-          <rect class="arch-box" x="14" y="24" width="160" height="72" rx="6" />
-          <text class="arch-title" x="26" y="48">1. Goal Schema</text>
-          <text class="arch-sub" x="26" y="66">Leaf inputs, predicates,</text>
-          <text class="arch-sub" x="26" y="81">derived prerequisite DAG</text>
-
-          <path class="arch-arrow" d="M 174 60 L 204 60" marker-end="url(#arch-arrow-head)" />
-
-          <rect class="arch-box-accent" x="206" y="24" width="174" height="72" rx="6" />
-          <text class="arch-title" x="218" y="48">2. Known Facts Diff</text>
-          <text class="arch-sub" x="218" y="66">Canonical normalization</text>
-          <text class="arch-sub" x="218" y="81">&amp; Salsa equality check</text>
-
-          <path class="arch-arrow" d="M 380 60 L 410 60" marker-end="url(#arch-arrow-head)" />
-
-          <rect class="arch-box" x="412" y="24" width="176" height="72" rx="6" />
-          <text class="arch-title" x="424" y="48">3. Missing Frontier</text>
-          <text class="arch-sub" x="424" y="66">DOM form generated only</text>
-          <text class="arch-sub" x="424" y="81">for unsatisfied active leaves</text>
-
-          <path class="arch-arrow" d="M 588 60 L 618 60" marker-end="url(#arch-arrow-head)" />
-
-          <rect class="arch-box" x="620" y="24" width="164" height="72" rx="6" />
-          <text class="arch-title" x="632" y="48">4. Conditional Rules</text>
-          <text class="arch-sub" x="632" y="66">Predicates attach or prune</text>
-          <text class="arch-sub" x="632" y="81">sub-goals dynamically</text>
-
-          <path class="arch-arrow" d="M 784 60 L 814 60" marker-end="url(#arch-arrow-head)" />
-
-          <rect class="arch-box-ok" x="816" y="24" width="150" height="72" rx="6" />
-          <text class="arch-title" x="828" y="48">5. Pull &amp; Unlock</text>
-          <text class="arch-sub" x="828" y="66">Transitive invalidation &amp;</text>
-          <text class="arch-sub" x="828" y="81">NDJSON branch streams</text>
-
-          <path class="arch-arrow-cutoff" d="M 293 96 L 293 142 L 891 142 L 891 96" marker-end="url(#arch-cutoff-head)" />
-          <text class="arch-sub" x="425" y="135">Early Cutoff: changedKeys === [] skips invalidation &amp; reuses cached derived nodes</text>
-        </svg>
-      </div>
-    </section>
 
     <section class="panel" aria-label="3 things to try">
       <div class="panel-header">
         <div>
           <h2 class="panel-title">3 Things To Try</h2>
-          <p class="panel-subtitle">Each action drives the live constraint solver and appends canonical diffs to the trace inspector below.</p>
+          <p class="panel-subtitle">Each action runs the live constraint solver and appends canonical diffs to the trace inspector below.</p>
         </div>
       </div>
       <div class="try-grid">
         <div class="try-card">
           <div>
             <strong>1. Extract &amp; Inspect Minimal Frontier</strong>
-            <p>Parse the Tokyo trip sentence into canonical facts and render a 2-field form strictly for missing leaves (pace, international).</p>
+            <p>Parse the Tokyo trip sentence into canonical facts and render a 2-field form strictly for missing leaves (<code>pace</code>, <code>international</code>).</p>
           </div>
           <button type="button" class="btn btn-primary btn-sm" id="quick-try-1">Run Minimal Frontier Extraction</button>
         </div>
@@ -302,7 +89,7 @@ if (nodeState.blockedBy.length &gt; 0) {
         <div class="try-card">
           <div>
             <strong>3. Stress Test Transitive Blast Radius</strong>
-            <p>Open Tab 2 (Multi-Goal Workspace), switch to SEV-1 Postmortem [14 constraints], and toggle customerDataExposed.</p>
+            <p>Open Tab 2 (Multi-Goal Workspace), switch to SEV-1 Postmortem [14 constraints], and toggle <code>customerDataExposed</code>.</p>
           </div>
           <button type="button" class="btn btn-sm" id="quick-try-3">Open Multi-Goal Stress Test</button>
         </div>
@@ -343,6 +130,7 @@ if (nodeState.blockedBy.length &gt; 0) {
           role="tab"
           aria-selected="false"
           aria-controls="tab-panel-complex"
+          tabindex="-1"
         >
           Tab 2: Complex App Stress Test — Adaptive Multi-Goal Workspace
         </button>
@@ -429,8 +217,8 @@ if (nodeState.blockedBy.length &gt; 0) {
           </div>
 
           <div class="subcard">
-            <h3 class="subcard-title">Known Satisfied Leaves (Editable)</h3>
-            <p class="field-help">Editing any satisfied leaf invalidates only its transitive downstream nodes.</p>
+            <h3 class="subcard-title">Known Satisfied Leaves</h3>
+            <p class="field-help">Clearing, cycling, or toggling any satisfied leaf invalidates only its transitive downstream nodes.</p>
             <div class="facts-grid" id="complex-facts-grid"></div>
           </div>
         </div>
@@ -462,25 +250,6 @@ if (nodeState.blockedBy.length &gt; 0) {
           <p class="panel-subtitle">Independent branches turn ready and render structured output immediately while incomplete sibling branches list exact blocking inputs.</p>
           <div class="artifacts-grid" id="complex-artifacts-grid"></div>
         </div>
-
-        <div class="limits-grid" aria-label="Engineering tradeoffs">
-          <div class="limits-col">
-            <h3>Where This Model Scales</h3>
-            <ul>
-              <li>Multi-deliverable workflows with disjoint prerequisite subtrees where one finished branch can stream and render before unrelated user inputs arrive.</li>
-              <li>High-latency derived synthesis calls guarded by canonical input normalization so paraphrased re-extractions hit Salsa early cutoff with zero recomputation.</li>
-              <li>Conditional compliance or jurisdiction sub-goals that add or prune form inputs deterministically from explicit boolean/enum predicates.</li>
-            </ul>
-          </div>
-          <div class="limits-col">
-            <h3>Where This Model Breaks</h3>
-            <ul>
-              <li>Cyclic goal dependencies where computing node A requires an output from node B while node B requires user confirmation derived from A.</li>
-              <li>Dense coupling where every output section depends on every leaf input, collapsing selective invalidation back into full-graph recomputation.</li>
-              <li>Silent extraction misclassifications where noisy natural-language parsing marks a wrong canonical fact as satisfied and suppresses the clarifying form field.</li>
-            </ul>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -493,7 +262,7 @@ if (nodeState.blockedBy.length &gt; 0) {
           <div class="button-row">
             <button type="button" class="btn btn-sm" id="clear-trace-btn">Clear Trace</button>
           </div>
-          <pre class="code-view" id="wire-trace-log"></pre>
+          <pre class="code-view" tabindex="0"><code id="wire-trace-log"></code></pre>
         </div>
       </details>
 
@@ -502,9 +271,249 @@ if (nodeState.blockedBy.length &gt; 0) {
           <span>Canonical Schema &amp; Salsa Memo Table Snapshot</span>
         </summary>
         <div class="wire-body">
-          <pre class="code-view" id="schema-memo-view"></pre>
+          <pre class="code-view" tabindex="0"><code id="schema-memo-view" data-lang="json"></code></pre>
         </div>
       </details>
+    </section>
+
+    <section id="developer-code" class="dev-blueprint" aria-label="How this lab is set up in code">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">How This Is Set Up</span>
+        <h2>Constraint Solver Schema &amp; Pull Contract</h2>
+        <p class="blueprint-intro">
+          Both tabs share one pure ESM solver (<code>public/lib/goal-solver.js</code>) across browser UI, Cloudflare Worker endpoints (<code>src/worker.ts</code>), and Node tests. Below is the exact contrast between eager forward-push pipelines and the backward-chaining frontier solver running above.
+        </p>
+        <div class="blueprint-files" aria-label="Implementation source files">
+          <span class="blueprint-files-label">Source files:</span>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/lib/goal-solver.js" target="_blank" rel="noopener noreferrer">public/lib/goal-solver.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+        </div>
+      </div>
+
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Forward-push chain (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Rigid multi-page wizard or blind downstream prompt push
+renderWizardSteps(["origin", "destination", "dates", "budget", "pace", "visa"]);
+
+intakeEl.addEventListener("input", async (e) =&gt; {
+  // Pushes entire prompt pipeline on every wording edit
+  const flights = await runPrompt("flightEstimate", e.target.value);
+  const hotels = await runPrompt("hotelEstimate", e.target.value);
+  // Runs visa step even for domestic trips or incomplete branches
+  const visa = await runPrompt("visaChecklist", flights, hotels);
+});</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">Backward-chaining goal frontier</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Declarative goal schema + backward-chaining minimal frontier
+const extraction = extractFactsFromText("book-trip", intakeText, prevFacts);
+const frontier = solveGoalFrontier(
+  "book-trip",
+  extraction.canonicalFacts,
+  cache,
+  extraction.diff.changedKeys, // [] on paraphrase -&gt; early cutoff
+);
+
+// Render DOM inputs strictly for frontier.missingLeaves
+renderFrontierForm(formEl, countEl, "book-trip", frontier);
+// Pull each ready branch independently via /api/pull-goal-node
+for (const nodeId of frontier.readyToPull) {
+  await pullSingleDerivedNode("book-trip", nodeId, controller.signal);
+}</code></pre>
+        </div>
+      </div>
+
+      <details class="blueprint-details blueprint-setup" open>
+        <summary>Complete Page Setup: Goal Schema, Frontier Form &amp; Worker Prerequisite Gate</summary>
+        <p class="blueprint-setup-note">Exact mount targets in <code>public/index.html</code>, the <code>GOAL_PACKS['book-trip']</code> schema from <code>public/lib/goal-solver.js</code>, and Worker prerequisite validation in <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
+        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+&lt;textarea id="complex-intake"&gt;&lt;/textarea&gt;
+&lt;button type="button" id="complex-extract-btn"&gt;Extract Known Facts&lt;/button&gt;
+&lt;form class="frontier-form" id="complex-frontier-form"&gt;&lt;/form&gt;
+&lt;div class="facts-grid" id="complex-facts-grid"&gt;&lt;/div&gt;
+&lt;div class="dag-scroll" id="complex-dag-container"&gt;&lt;/div&gt;
+&lt;div class="artifacts-grid" id="complex-artifacts-grid"&gt;&lt;/div&gt;
+
+// 2. GOAL_PACKS['book-trip'] Schema (verbatim from public/lib/goal-solver.js)
+export const GOAL_PACKS = {
+  'book-trip': {
+    id: 'book-trip',
+    title: 'Book a Trip',
+    nodes: [
+      { id: 'origin', label: 'Origin City', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'city' },
+      { id: 'destination', label: 'Destination City', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'city' },
+      { id: 'dates', label: 'Dates &amp; Duration', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'dates' },
+      { id: 'budget', label: 'Total Budget', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'currency' },
+      { id: 'pace', label: 'Daily Pace', kind: 'leaf', column: 0, inputType: 'select', normalizer: 'enum', options: ['relaxed', 'balanced', 'packed'] },
+      { id: 'international', label: 'International Travel', kind: 'leaf', column: 0, inputType: 'boolean', normalizer: 'boolean' },
+      {
+        id: 'passportExpiry', label: 'Passport Expiry Date', kind: 'leaf', column: 1, inputType: 'text', normalizer: 'text',
+        when: { factKey: 'international', equals: true, description: 'international === true', fn: (facts) =&gt; facts.international === true },
+      },
+      { id: 'flightEstimate', label: 'Flight Estimate', kind: 'derived', column: 1, deps: ['origin', 'destination', 'dates'], artifactTitle: '1. Flight Route &amp; Fare Band', artifactOrder: 1 },
+      {
+        id: 'visaCheck', label: 'Visa &amp; Entry Check', kind: 'derived', column: 2, deps: ['origin', 'destination', 'international', 'passportExpiry'],
+        artifactTitle: '2. Passport &amp; Entry Compliance', artifactOrder: 2,
+        when: { factKey: 'international', equals: true, description: 'international === true', fn: (facts) =&gt; facts.international === true },
+      },
+      { id: 'itinerary', label: 'Final Trip Itinerary', kind: 'derived', column: 3, deps: ['flightEstimate', 'budget', 'pace', 'international', 'visaCheck'], artifactTitle: '3. Day-by-Day Trip Itinerary', artifactOrder: 3 },
+    ],
+  },
+};
+
+// 3. Page Bootstrap &amp; Worker Prerequisite Gate (public/app.js + src/worker.ts)
+const res = await fetch('/api/extract-facts', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ packId, text, prevFacts, cache: state.cache }),
+});
+const solved = solveGoalFrontier(packId, state.facts, state.cache, changedKeys);
+renderFrontierForm(dom.complexFrontierForm, dom.complexFrontierCount, packId, solved);
+// Derived nodes stream only after all activeDeps resolve:
+const pullRes = await fetch('/api/pull-goal-node', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ packId, nodeId, facts: state.facts, cache: state.cache }),
+});
+// src/worker.ts rejects incomplete branches with HTTP 422 before opening NDJSON stream:
+if (nodeState.blockedBy.length &gt; 0) {
+  return jsonResponse({ error: `Derived node "${nodeId}" is blocked by unsatisfied prerequisites.`, blockedBy: nodeState.blockedBy }, 422);
+}</code></pre>
+      </details>
+
+      <details class="blueprint-details">
+        <summary>Canonical Fact Diff &amp; Salsa Early Cutoff Contract</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/lib/goal-solver.js — Canonical diff &amp; conditional predicate pruning
+export function canonicalFactDiff(packId, prevFacts = {}, nextFacts = {}) {
+  // Compares canonicalPrev[node.id] !== canonicalNext[node.id] per leaf
+  return { canonicalPrev, canonicalNext, changedKeys, unchangedKeys, earlyCutoff: changedKeys.length === 0 };
+}
+const isActive = !node.when || node.when.fn(canonicalFacts);
+if (entry &amp;&amp; entry.inputSignature !== signatures.get(node.id)) dirtySeeds.add(node.id);
+
+// src/worker.ts — /api/extract-facts &amp; /api/pull-goal-node prerequisite gate
+if (url.pathname === '/api/extract-facts') {
+  const extraction = extractFactsFromText(packId, text, prevFacts);
+  const frontier = solveGoalFrontier(packId, extraction.canonicalFacts, cache, extraction.diff.changedKeys);
+  return jsonResponse({ canonicalFacts: extraction.canonicalFacts, diff: extraction.diff, frontierSummary });
+}</code></pre>
+      </details>
+
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Fixed-order wizard pages asking redundant questions, imperative form show/hide conditionals, and full-pipeline invalidation when prose phrasing changes.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>Typed leaf normalizers, <code>canonicalFactDiff()</code> equality checks, <code>node.when</code> conditional predicates, transitive <code>inputSignature</code> dirtying, and independent <code>readyToPull</code> branch unlocking.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform gaps remaining</span>
+          <p>HTML forms and Constraint Validation do not express goal dependency graphs, backward-chaining missing-leaf frontiers, or schema-normalized memo tables; client and Worker code must maintain the DAG solver and extraction validator.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="panel" aria-label="Backward-chaining architecture and tradeoffs">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Runtime Architecture: Pull Frontier &amp; Early Cutoff</h2>
+          <p class="panel-subtitle">Flow from declarative goal schema through canonical diff, conditional sub-goal pruning, and NDJSON node synthesis.</p>
+        </div>
+      </div>
+
+      <div class="concept-grid">
+        <article class="concept-card">
+          <h3>1. Canonical Normalization</h3>
+          <p>
+            Extracts and normalizes leaf facts (cities, ISO dates, currency totals, booleans) into stable canonical values before diffing against cached revisions.
+          </p>
+        </article>
+        <article class="concept-card">
+          <h3>2. Minimal Frontier Form</h3>
+          <p>
+            Walks backward from the target goal DAG, prunes inactive conditional sub-goals, and emits HTML inputs strictly for active unsatisfied leaves.
+          </p>
+        </article>
+        <article class="concept-card">
+          <h3>3. Selective Invalidation</h3>
+          <p>
+            Recomputes input signatures only along transitive downstream edges, preserving sibling memo caches and streaming ready branches independently over NDJSON.
+          </p>
+        </article>
+      </div>
+
+      <div class="arch-diagram-wrap">
+        <svg class="arch-svg" viewBox="0 0 980 180" role="img" aria-labelledby="arch-diagram-title">
+          <title id="arch-diagram-title">Backward-chaining goal resolution flow diagram</title>
+          <defs>
+            <marker id="arch-arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#57534e" />
+            </marker>
+            <marker id="arch-cutoff-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+            </marker>
+          </defs>
+
+          <rect class="arch-box" x="14" y="24" width="160" height="72" rx="6" />
+          <text class="arch-title" x="26" y="48">1. Goal Schema</text>
+          <text class="arch-sub" x="26" y="66">Leaf inputs, predicates,</text>
+          <text class="arch-sub" x="26" y="81">derived prerequisite DAG</text>
+
+          <path class="arch-arrow" d="M 174 60 L 204 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box-accent" x="206" y="24" width="174" height="72" rx="6" />
+          <text class="arch-title" x="218" y="48">2. Known Facts Diff</text>
+          <text class="arch-sub" x="218" y="66">Canonical normalization</text>
+          <text class="arch-sub" x="218" y="81">&amp; Salsa equality check</text>
+
+          <path class="arch-arrow" d="M 380 60 L 410 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box" x="412" y="24" width="176" height="72" rx="6" />
+          <text class="arch-title" x="424" y="48">3. Missing Frontier</text>
+          <text class="arch-sub" x="424" y="66">DOM form generated only</text>
+          <text class="arch-sub" x="424" y="81">for unsatisfied active leaves</text>
+
+          <path class="arch-arrow" d="M 588 60 L 618 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box" x="620" y="24" width="164" height="72" rx="6" />
+          <text class="arch-title" x="632" y="48">4. Conditional Rules</text>
+          <text class="arch-sub" x="632" y="66">Predicates attach or prune</text>
+          <text class="arch-sub" x="632" y="81">sub-goals dynamically</text>
+
+          <path class="arch-arrow" d="M 784 60 L 814 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box-ok" x="816" y="24" width="150" height="72" rx="6" />
+          <text class="arch-title" x="828" y="48">5. Pull &amp; Unlock</text>
+          <text class="arch-sub" x="828" y="66">Transitive invalidation &amp;</text>
+          <text class="arch-sub" x="828" y="81">NDJSON branch streams</text>
+
+          <path class="arch-arrow-cutoff" d="M 293 96 L 293 142 L 891 142 L 891 96" marker-end="url(#arch-cutoff-head)" />
+          <text class="arch-sub" x="425" y="135">Early Cutoff: changedKeys === [] skips invalidation &amp; reuses cached derived nodes</text>
+        </svg>
+      </div>
+
+      <div class="limits-grid" aria-label="Engineering tradeoffs">
+        <div class="limits-col">
+          <h3>Where This Model Scales</h3>
+          <ul>
+            <li>Multi-deliverable workflows with disjoint prerequisite subtrees where one finished branch can stream and render before unrelated user inputs arrive.</li>
+            <li>High-latency derived synthesis calls guarded by canonical input normalization so paraphrased re-extractions hit Salsa early cutoff with zero recomputation.</li>
+            <li>Conditional compliance or jurisdiction sub-goals that add or prune form inputs deterministically from explicit boolean/enum predicates.</li>
+          </ul>
+        </div>
+        <div class="limits-col">
+          <h3>Where This Model Breaks</h3>
+          <ul>
+            <li>Cyclic goal dependencies where computing node A requires an output from node B while node B requires user confirmation derived from A.</li>
+            <li>Dense coupling where every output section depends on every leaf input, collapsing selective invalidation back into full-graph recomputation.</li>
+            <li>Silent extraction misclassifications where noisy natural-language parsing marks a wrong canonical fact as satisfied and suppresses the clarifying form field.</li>
+          </ul>
+        </div>
+      </div>
     </section>
   </main>
 </body>

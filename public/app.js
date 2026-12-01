@@ -9,10 +9,11 @@ import {
   solveGoalFrontier,
   synthesizeDerivedArtifact,
 } from '/lib/goal-solver.js';
+import { highlightElement, tokenizeCode } from '/lib/syntax-highlight.js';
 
 /**
  * Helper to create an HTML element with optional className and textContent.
- * Zero innerHTML used anywhere in client code.
+ * Pure DOM node construction only — zero unsafe HTML string sinks.
  */
 function el(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -137,7 +138,7 @@ function appendTrace(eventType, summary, payload = null, level = 'ok') {
 function renderWireTrace() {
   clearNode(dom.wireTraceLog);
   if (appState.traceEntries.length === 0) {
-    dom.wireTraceLog.appendChild(document.createTextNode('// Trace log empty. Run an extraction, leaf mutation, or node pull.'));
+    dom.wireTraceLog.appendChild(el('span', 'hl-cm', '// Trace log empty. Run an extraction, leaf mutation, or node pull.'));
     return;
   }
 
@@ -149,7 +150,14 @@ function renderWireTrace() {
     line.appendChild(el('span', levelClass, entry.summary));
     if (entry.payload !== null && entry.payload !== undefined) {
       line.appendChild(document.createTextNode('\n  '));
-      line.appendChild(el('span', 'tok-str', JSON.stringify(entry.payload)));
+      const jsonTokens = tokenizeCode(JSON.stringify(entry.payload), 'json');
+      for (const token of jsonTokens) {
+        if (token.type === 'plain') {
+          line.appendChild(document.createTextNode(token.value));
+        } else {
+          line.appendChild(el('span', `hl-${token.type}`, token.value));
+        }
+      }
     }
     line.appendChild(document.createTextNode('\n'));
     dom.wireTraceLog.appendChild(line);
@@ -207,7 +215,9 @@ function setActiveTab(tab) {
   appState.activeTab = tab;
   const isSimple = tab === 'simple';
   dom.tabBtnSimple.setAttribute('aria-selected', String(isSimple));
+  dom.tabBtnSimple.tabIndex = isSimple ? 0 : -1;
   dom.tabBtnComplex.setAttribute('aria-selected', String(!isSimple));
+  dom.tabBtnComplex.tabIndex = isSimple ? -1 : 0;
   dom.tabPanelSimple.hidden = !isSimple;
   dom.tabPanelComplex.hidden = isSimple;
   renderAll();
@@ -1121,7 +1131,7 @@ function renderSchemaMemoSnapshot() {
     ),
   };
 
-  dom.schemaMemoView.textContent = JSON.stringify(snapshot, null, 2);
+  highlightElement(dom.schemaMemoView, JSON.stringify(snapshot, null, 2), 'json');
 }
 
 function renderAll() {
@@ -1190,6 +1200,26 @@ function wireEvents() {
 
   dom.tabBtnSimple.addEventListener('click', () => setActiveTab('simple'));
   dom.tabBtnComplex.addEventListener('click', () => setActiveTab('complex'));
+
+  const tabBtns = [dom.tabBtnSimple, dom.tabBtnComplex];
+  tabBtns.forEach((btn, idx) => {
+    btn.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        const nextIdx = (idx + 1) % tabBtns.length;
+        setActiveTab(nextIdx === 0 ? 'simple' : 'complex');
+        tabBtns[nextIdx].focus();
+      } else if (ev.key === 'Home') {
+        ev.preventDefault();
+        setActiveTab('simple');
+        tabBtns[0].focus();
+      } else if (ev.key === 'End') {
+        ev.preventDefault();
+        setActiveTab('complex');
+        tabBtns[1].focus();
+      }
+    });
+  });
 
   dom.simpleExtractBtn.addEventListener('click', () => {
     runExtractFacts('book-trip', dom.simpleIntake.value, false);
@@ -1276,6 +1306,11 @@ function wireEvents() {
 }
 
 async function init() {
+  for (const codeBlock of document.querySelectorAll('pre.code-view > code')) {
+    if (codeBlock.id !== 'wire-trace-log' && codeBlock.id !== 'schema-memo-view') {
+      highlightElement(codeBlock);
+    }
+  }
   wireEvents();
   await detectBuiltInAi();
   appendTrace(
