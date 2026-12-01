@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>reactive-goal-ui — Goal-Driven Pull &amp; Backward-Chaining Reactivity</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-brand">
+        <span>reactive-goal-ui</span>
+      </div>
+      <nav class="topbar-links" aria-label="Primary references">
+        <a href="https://aifoc.us/latency/" target="_blank" rel="noopener">Essay: aifoc.us/latency</a>
+        <a href="https://aifoc.us/projects/" target="_blank" rel="noopener">aifoc.us/projects</a>
+        <a href="https://github.com/PaulKinlan/reactive-goal-ui" target="_blank" rel="noopener">GitHub: reactive-goal-ui</a>
+        <a href="https://github.com/PaulKinlan/reactive-prompt" target="_blank" rel="noopener">Prior art: reactive-prompt</a>
+        <a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener">Spec: Salsa Memoization</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="hero">
+      <p class="eyebrow">Interactive Edge Architecture Lab · Backward-Chaining Reactivity</p>
+      <h1>Goal-Driven Pull &amp; Backward-Chaining Reactivity</h1>
+      <p class="hero-lead">
+        Instead of pushing every raw text edit blindly through an entire pipeline, this prototype declares a target goal DAG, diffs canonicalized facts against the schema, renders a DOM form strictly for missing leaf inputs, evaluates conditional predicates, and invalidates only transitive dependents on change.
+      </p>
+    </section>
+
+    <section class="why-callout" aria-label="Why this lab exists and what it is useful for">
+      <div class="why-callout-item">
+        <h2>Why this exists</h2>
+        <p>
+          Push-based prompt chains re-run unrelated downstream steps on any wording edit and ask users for inputs already present in intake prose.
+        </p>
+      </div>
+      <div class="why-callout-item">
+        <h2>What it is good for</h2>
+        <p>
+          Inspecting minimal missing-frontier form generation, conditional sub-goal pruning, Salsa-style early cutoff on paraphrases, and independent branch unlocking.
+        </p>
+      </div>
+      <div class="why-callout-item">
+        <h2>What to try first</h2>
+        <p>
+          Extract the default Tokyo trip intake, observe the 2-field minimal form, test a zero-invalidation paraphrase, then switch destination to Paris to watch selective invalidation.
+        </p>
+      </div>
+    </section>
+
+    <section class="concept-grid" aria-label="Core mechanism">
+      <article class="concept-card">
+        <h2>1. The Problem</h2>
+        <p>
+          Forward push pipelines treat the prompt as an opaque string: rephrasing a sentence invalidates every downstream artifact, and static forms re-request facts the user already stated.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>2. The Goal</h2>
+        <p>
+          Pull backward from a typed goal schema so the UI requests only missing leaf facts, unlocks finished branches early, and keeps unaffected sibling memos cached.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>3. How It Works</h2>
+        <p>
+          The solver normalizes extracted facts into canonical signatures, evaluates predicate rules to add or prune conditional sub-goals, and traverses downstream DAG edges for exact invalidation.
+        </p>
+      </article>
+    </section>
+
+    <section class="panel" aria-label="Backward-chaining architecture diagram">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Runtime Architecture: Pull Frontier &amp; Early Cutoff</h2>
+          <p class="panel-subtitle">Flow from declarative goal schema through canonical diff, conditional sub-goal pruning, and NDJSON node synthesis.</p>
+        </div>
+      </div>
+      <div class="arch-diagram-wrap">
+        <svg class="arch-svg" viewBox="0 0 980 180" role="img" aria-labelledby="arch-diagram-title">
+          <title id="arch-diagram-title">Backward-chaining goal resolution flow diagram</title>
+          <defs>
+            <marker id="arch-arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#57534e" />
+            </marker>
+            <marker id="arch-cutoff-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+            </marker>
+          </defs>
+
+          <rect class="arch-box" x="14" y="24" width="160" height="72" rx="6" />
+          <text class="arch-title" x="26" y="48">1. Goal Schema</text>
+          <text class="arch-sub" x="26" y="66">Leaf inputs, predicates,</text>
+          <text class="arch-sub" x="26" y="81">derived prerequisite DAG</text>
+
+          <path class="arch-arrow" d="M 174 60 L 204 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box-accent" x="206" y="24" width="174" height="72" rx="6" />
+          <text class="arch-title" x="218" y="48">2. Known Facts Diff</text>
+          <text class="arch-sub" x="218" y="66">Canonical normalization</text>
+          <text class="arch-sub" x="218" y="81">&amp; Salsa equality check</text>
+
+          <path class="arch-arrow" d="M 380 60 L 410 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box" x="412" y="24" width="176" height="72" rx="6" />
+          <text class="arch-title" x="424" y="48">3. Missing Frontier</text>
+          <text class="arch-sub" x="424" y="66">DOM form generated only</text>
+          <text class="arch-sub" x="424" y="81">for unsatisfied active leaves</text>
+
+          <path class="arch-arrow" d="M 588 60 L 618 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box" x="620" y="24" width="164" height="72" rx="6" />
+          <text class="arch-title" x="632" y="48">4. Conditional Rules</text>
+          <text class="arch-sub" x="632" y="66">Predicates attach or prune</text>
+          <text class="arch-sub" x="632" y="81">sub-goals dynamically</text>
+
+          <path class="arch-arrow" d="M 784 60 L 814 60" marker-end="url(#arch-arrow-head)" />
+
+          <rect class="arch-box-ok" x="816" y="24" width="150" height="72" rx="6" />
+          <text class="arch-title" x="828" y="48">5. Pull &amp; Unlock</text>
+          <text class="arch-sub" x="828" y="66">Transitive invalidation &amp;</text>
+          <text class="arch-sub" x="828" y="81">NDJSON branch streams</text>
+
+          <path class="arch-arrow-cutoff" d="M 293 96 L 293 142 L 891 142 L 891 96" marker-end="url(#arch-cutoff-head)" />
+          <text class="arch-sub" x="425" y="135">Early Cutoff: changedKeys === [] skips invalidation &amp; reuses cached derived nodes</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="3 things to try">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">3 Things To Try</h2>
+          <p class="panel-subtitle">Each action drives the live constraint solver and appends canonical diffs to the trace inspector below.</p>
+        </div>
+      </div>
+      <div class="try-grid">
+        <div class="try-card">
+          <div>
+            <strong>1. Extract &amp; Inspect Minimal Frontier</strong>
+            <p>Parse the Tokyo trip sentence into canonical facts and render a 2-field form strictly for missing leaves (pace, international).</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="quick-try-1">Run Minimal Frontier Extraction</button>
+        </div>
+        <div class="try-card">
+          <div>
+            <strong>2. Prove Zero-Invalidation Early Cutoff</strong>
+            <p>Pull ready nodes, re-extract paraphrased prose ("Departing LHR on 12 November..."), and verify 0 invalidated nodes.</p>
+          </div>
+          <button type="button" class="btn btn-sm" id="quick-try-2">Run Paraphrase Early Cutoff</button>
+        </div>
+        <div class="try-card">
+          <div>
+            <strong>3. Stress Test Transitive Blast Radius</strong>
+            <p>Open Tab 2 (Multi-Goal Workspace), switch to SEV-1 Postmortem [14 constraints], and toggle customerDataExposed.</p>
+          </div>
+          <button type="button" class="btn btn-sm" id="quick-try-3">Open Multi-Goal Stress Test</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="engine-bar" aria-label="Execution engine configuration">
+      <div class="engine-controls">
+        <span class="engine-label">Extraction / Pull Engine</span>
+        <button type="button" class="btn btn-sm btn-pill btn-active" id="engine-worker-btn" aria-pressed="true">
+          Worker Deterministic (/api/extract-facts + NDJSON)
+        </button>
+        <button type="button" class="btn btn-sm btn-pill" id="engine-builtin-btn" aria-pressed="false">
+          Chrome Built-in AI (LanguageModel)
+        </button>
+      </div>
+      <div class="status-banner" id="builtin-ai-status">
+        Checking globalThis.LanguageModel capability...
+      </div>
+    </section>
+
+    <section aria-label="Interactive workspace">
+      <div class="tabs-bar" role="tablist" aria-label="Lab gears">
+        <button
+          type="button"
+          class="tab-btn"
+          id="tab-btn-simple"
+          role="tab"
+          aria-selected="true"
+          aria-controls="tab-panel-simple"
+        >
+          Tab 1: Simple Tests — "Book a Trip" Minimal Frontier &amp; Invalidation
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          id="tab-btn-complex"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tab-panel-complex"
+        >
+          Tab 2: Complex App Stress Test — Adaptive Multi-Goal Workspace
+        </button>
+      </div>
+
+      <div class="tab-panel" id="tab-panel-simple" role="tabpanel" aria-labelledby="tab-btn-simple">
+        <div class="metrics-strip" id="simple-metrics"></div>
+
+        <div class="workspace-split">
+          <div class="subcard">
+            <h3 class="subcard-title">1. Natural-Language Intake &amp; Canonical Controls</h3>
+            <div>
+              <label class="field-label" for="simple-intake">Trip Intake Prose</label>
+              <textarea id="simple-intake"></textarea>
+              <span class="field-help">Parser extracts origin, destination, dates, and budget while leaving pace and international unset.</span>
+            </div>
+
+            <div class="button-row">
+              <button type="button" class="btn btn-primary" id="simple-extract-btn">Extract Known Facts</button>
+              <button type="button" class="btn" id="simple-paraphrase-btn">Re-extract Paraphrased Text (0 Invalidations Test)</button>
+            </div>
+
+            <div class="button-row">
+              <button type="button" class="btn btn-sm" id="simple-dest-btn">Change Destination: Tokyo -&gt; Paris</button>
+              <button type="button" class="btn btn-sm" id="simple-intl-btn">Toggle International &lt;-&gt; Domestic</button>
+              <button type="button" class="btn btn-teal btn-sm" id="simple-pull-btn">Pull Ready Nodes</button>
+              <button type="button" class="btn btn-sm" id="simple-reset-btn">Reset Scenario</button>
+            </div>
+
+            <div>
+              <h4 class="field-label">2. Dynamically Generated Missing Frontier Form</h4>
+              <p class="field-help" id="simple-frontier-count"></p>
+              <form class="frontier-form" id="simple-frontier-form"></form>
+            </div>
+          </div>
+
+          <div class="subcard">
+            <h3 class="subcard-title">3. Known Facts &amp; Selective Invalidation Diff</h3>
+            <div class="facts-grid" id="simple-facts-grid"></div>
+
+            <div>
+              <h4 class="field-label">Selective Invalidation vs. Reused Cache</h4>
+              <div class="node-inspector" id="simple-invalidation-summary"></div>
+            </div>
+
+            <div>
+              <h4 class="field-label">Unlocked Derived Artifacts</h4>
+              <div class="artifacts-grid" id="simple-artifacts-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-panel-complex" role="tabpanel" aria-labelledby="tab-btn-complex" hidden>
+        <div class="panel-header">
+          <div class="pack-switcher" id="complex-pack-switcher" role="group" aria-label="Goal Pack Switcher"></div>
+          <div class="button-row">
+            <button type="button" class="btn btn-teal btn-sm" id="complex-pull-ready-btn">Pull Ready Nodes</button>
+            <button type="button" class="btn btn-danger btn-sm" id="complex-abort-btn" disabled>Cancel In-Flight Pull</button>
+            <button type="button" class="btn btn-sm" id="complex-reset-btn">Reset Pack</button>
+          </div>
+        </div>
+
+        <div class="metrics-strip" id="complex-metrics"></div>
+
+        <div class="workspace-split">
+          <div class="subcard">
+            <h3 class="subcard-title">Intake Prose &amp; Conditional Mutation Tests</h3>
+            <div>
+              <label class="field-label" for="complex-intake">Domain Intake Text</label>
+              <textarea id="complex-intake"></textarea>
+            </div>
+            <div class="button-row">
+              <button type="button" class="btn btn-primary btn-sm" id="complex-extract-btn">Extract Known Facts</button>
+              <button type="button" class="btn btn-sm" id="complex-paraphrase-btn">Re-extract Paraphrased Text (0 Invalidations)</button>
+            </div>
+            <div class="button-row" id="complex-mutation-buttons"></div>
+
+            <div>
+              <h4 class="field-label">Minimal Missing Leaf Frontier Form</h4>
+              <p class="field-help" id="complex-frontier-count"></p>
+              <form class="frontier-form" id="complex-frontier-form"></form>
+            </div>
+          </div>
+
+          <div class="subcard">
+            <h3 class="subcard-title">Known Satisfied Leaves (Editable)</h3>
+            <p class="field-help">Editing any satisfied leaf invalidates only its transitive downstream nodes.</p>
+            <div class="facts-grid" id="complex-facts-grid"></div>
+          </div>
+        </div>
+
+        <div class="subcard">
+          <div class="panel-header">
+            <div>
+              <h3 class="subcard-title">Live Backward-Chaining Dependency Tree</h3>
+              <p class="panel-subtitle" id="complex-pack-desc"></p>
+            </div>
+            <div class="dag-legend" aria-label="Node state legend">
+              <span class="badge badge-satisfied">satisfied</span>
+              <span class="badge badge-cached">cached</span>
+              <span class="badge badge-missing">missing</span>
+              <span class="badge badge-ready">ready</span>
+              <span class="badge badge-invalidated">invalidated</span>
+              <span class="badge badge-blocked">blocked</span>
+              <span class="badge badge-conditional-inactive">conditional-inactive</span>
+            </div>
+          </div>
+          <div class="dag-scroll" id="complex-dag-container"></div>
+          <div class="node-inspector" id="complex-node-inspector">
+            Select any node in the SVG tree to inspect its active prerequisites, dependents, and canonical signature.
+          </div>
+        </div>
+
+        <div class="subcard">
+          <h3 class="subcard-title">Progressive Unlocking Artifact Pane</h3>
+          <p class="panel-subtitle">Independent branches turn ready and render structured output immediately while incomplete sibling branches list exact blocking inputs.</p>
+          <div class="artifacts-grid" id="complex-artifacts-grid"></div>
+        </div>
+
+        <div class="limits-grid" aria-label="Engineering tradeoffs">
+          <div class="limits-col">
+            <h3>Where This Model Scales</h3>
+            <ul>
+              <li>Multi-deliverable workflows with disjoint prerequisite subtrees where one finished branch can stream and render before unrelated user inputs arrive.</li>
+              <li>High-latency derived synthesis calls guarded by canonical input normalization so paraphrased re-extractions hit Salsa early cutoff with zero recomputation.</li>
+              <li>Conditional compliance or jurisdiction sub-goals that add or prune form inputs deterministically from explicit boolean/enum predicates.</li>
+            </ul>
+          </div>
+          <div class="limits-col">
+            <h3>Where This Model Breaks</h3>
+            <ul>
+              <li>Cyclic goal dependencies where computing node A requires an output from node B while node B requires user confirmation derived from A.</li>
+              <li>Dense coupling where every output section depends on every leaf input, collapsing selective invalidation back into full-graph recomputation.</li>
+              <li>Silent extraction misclassifications where noisy natural-language parsing marks a wrong canonical fact as satisfied and suppresses the clarifying form field.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wire-group" aria-label="Runtime telemetry and schema inspection">
+      <details class="wire-details" name="wire" open>
+        <summary class="wire-summary">
+          <span>Constraint Diff &amp; HTTP Wire Trace Inspector</span>
+        </summary>
+        <div class="wire-body">
+          <div class="button-row">
+            <button type="button" class="btn btn-sm" id="clear-trace-btn">Clear Trace</button>
+          </div>
+          <pre class="code-view" id="wire-trace-log"></pre>
+        </div>
+      </details>
+
+      <details class="wire-details" name="wire">
+        <summary class="wire-summary">
+          <span>Canonical Schema &amp; Salsa Memo Table Snapshot</span>
+        </summary>
+        <div class="wire-body">
+          <pre class="code-view" id="schema-memo-view"></pre>
+        </div>
+      </details>
+    </section>
+  </main>
+</body>
+</html>
