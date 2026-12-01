@@ -322,7 +322,7 @@ export default {
       }
 
       if (url.pathname === '/' || url.pathname === '/index.html') {
-        const assetRequest = new Request(new URL('/index.html', request.url), request);
+        const assetRequest = new Request(new URL('/', request.url), request);
         const assetResponse = await env.ASSETS.fetch(assetRequest);
         return new Response(assetResponse.body, {
           status: assetResponse.status,
