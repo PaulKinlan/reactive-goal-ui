@@ -281,7 +281,8 @@ h1 {
   margin: 0;
   font-size: 0.88rem;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .concept-grid {
@@ -387,7 +388,8 @@ h1 {
   font-weight: 600;
   color: var(--ink-muted);
   margin-block-end: 0.65rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .arch-flow {
@@ -433,6 +435,9 @@ h1 {
   text-transform: uppercase;
   padding: 0.14rem 0.48rem;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .arch-node-tag {
@@ -464,7 +469,8 @@ h1 {
   font-weight: 600;
   line-height: 1.3;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .arch-node-accent .arch-node-title {
@@ -486,7 +492,8 @@ h1 {
   border: 1px solid var(--hairline);
   color: var(--ink);
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .arch-code-allow {
@@ -499,7 +506,8 @@ h1 {
   font-size: 0.78rem;
   line-height: 1.45;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .arch-connector {
@@ -521,6 +529,8 @@ h1 {
   padding: 0.12rem 0.45rem;
   border-radius: 999px;
   white-space: nowrap;
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .arch-arrow {
@@ -560,7 +570,8 @@ h1 {
   font-size: 0.79rem;
   line-height: 1.45;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .diagram-card figcaption {
@@ -571,7 +582,7 @@ h1 {
   color: var(--ink-muted);
 }
 
-@container arch-diagram (min-width: 560px) and (max-width: 919px) {
+@container arch-diagram (min-width: 560px) and (max-width: 959px) {
   .arch-flow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.7rem;
@@ -586,7 +597,7 @@ h1 {
   }
 }
 
-@container arch-diagram (min-width: 920px) {
+@container arch-diagram (min-width: 960px) {
   .arch-flow {
     grid-template-columns:
       minmax(0, 1fr) auto minmax(0, 1.1fr) auto minmax(0, 1.05fr) auto minmax(0, 1fr) auto minmax(0, 1.05fr);
@@ -956,14 +967,16 @@ select:user-invalid {
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--danger);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .conflict-detail {
   margin: 0;
   font-size: 0.82rem;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .fact-chip-head {
@@ -980,12 +993,13 @@ select:user-invalid {
   font-size: 0.86rem;
   font-weight: 600;
   color: var(--ink);
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .metrics-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 0.6rem;
 }
 
@@ -1012,6 +1026,7 @@ select:user-invalid {
   font-weight: 600;
   color: var(--ink);
   margin-top: 0.15rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .badge {
@@ -1025,6 +1040,9 @@ select:user-invalid {
   border: 1px solid var(--hairline-strong);
   background: var(--surface-subtle);
   color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .badge-satisfied,
@@ -1175,13 +1193,15 @@ select:user-invalid {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .dag-card-label {
   font-size: 0.78rem;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .dag-card-edges {
@@ -1199,7 +1219,9 @@ select:user-invalid {
   background: var(--surface-subtle);
   border: 1px solid var(--hairline);
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .dag-card.node-satisfied,
@@ -1236,7 +1258,7 @@ select:user-invalid {
   opacity: 0.72;
 }
 
-@container arch-diagram (min-width: 560px) and (max-width: 879px) {
+@container arch-diagram (min-width: 560px) and (max-width: 959px) {
   .dag-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.8rem;
@@ -1247,7 +1269,7 @@ select:user-invalid {
   }
 }
 
-@container arch-diagram (min-width: 880px) {
+@container arch-diagram (min-width: 960px) {
   .dag-columns {
     grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: start;
@@ -1272,8 +1294,8 @@ select:user-invalid {
   font-size: 0.85rem;
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .artifacts-grid {
@@ -1331,8 +1353,8 @@ select:user-invalid {
   color: var(--ink);
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .artifact-fields {
@@ -1348,8 +1370,8 @@ select:user-invalid {
   gap: 0.2rem;
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .artifact-blocked-note {
@@ -1359,8 +1381,8 @@ select:user-invalid {
   font-family: var(--font-mono);
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .limits-grid {
@@ -1377,8 +1399,8 @@ select:user-invalid {
   padding: 0.95rem 1.05rem;
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .limits-col h3 {
@@ -1445,9 +1467,11 @@ select:user-invalid {
   font-size: 0.78rem;
   line-height: 1.5;
   overflow-x: auto;
+  max-inline-size: 100%;
   max-height: 22rem;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .code-view code {
@@ -1490,7 +1514,8 @@ select:user-invalid {
   font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 @media (max-width: 960px) {
@@ -1740,9 +1765,9 @@ select:user-invalid {
   scroll-margin-top: 16px;
 }
 
-.badge,
 .blueprint-file-link {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .hl-kw { color: #c084fc; font-weight: 500; }
@@ -1756,3 +1781,55 @@ select:user-invalid {
 .hl-hdr { color: #5eead4; font-weight: 500; }
 .hl-ok { color: #4ade80; font-weight: 600; }
 .hl-deny { color: #fca5a5; font-weight: 600; }
+
+.glossary-panel {
+  margin: 1.5rem 0;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  padding: 0.9rem 1.1rem;
+  color: var(--ink);
+}
+
+.glossary-panel > summary {
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 500;
+  color: var(--ink);
+  list-style-position: outside;
+}
+
+.glossary-panel[open] > summary {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.glossary-list {
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.glossary-list dt {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.glossary-list dt a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.glossary-list dt a:hover {
+  text-decoration: underline;
+}
+
+.glossary-list dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}

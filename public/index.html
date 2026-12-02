@@ -28,30 +28,40 @@
 
   <main class="page-shell">
     <section class="hero">
-      <p class="eyebrow">Interactive Edge Architecture Lab &middot; Backward-Chaining Reactivity</p>
+      <p class="eyebrow">Interactive Web Platform Lab &middot; Backward-Chaining Reactivity</p>
       <h1>Goal-Driven Pull &amp; Backward-Chaining Reactivity</h1>
       <p class="hero-lead">
-        Instead of pushing every raw text edit through an entire prompt pipeline, this lab declares a target goal DAG, diffs canonicalized facts against the schema, renders a DOM form strictly for the minimal missing leaf frontier, evaluates conditional predicates, and invalidates only transitive dependents on change.
+        Instead of re-running an entire prompt chain on every keystroke or forcing visitors through a static form, this
+        lab starts from a target goal schema, extracts structured facts from free text, renders an HTML form and live
+        <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a>
+        tool schema strictly for the missing fields, and uses
+        <a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener noreferrer">Salsa early-cutoff memoization</a>
+        to invalidate only downstream outputs affected by a real change.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Problem statement and falsifiable hypothesis">
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
       <div class="why-callout-item">
-        <h2>The problem</h2>
+        <h2>Why This Matters</h2>
         <p>
-          Forward push prompt chains re-run unrelated downstream steps whenever wording changes, while static multi-page forms ask users for details already present in intake text.
+          Forward-push prompt chains waste tokens by re-running unrelated downstream steps whenever wording changes,
+          while static multi-page wizards ask users to re-enter facts they already gave in their opening prompt.
         </p>
       </div>
       <div class="why-callout-item">
-        <h2>Hypothesis</h2>
+        <h2>What This Opens Up</h2>
         <p>
-          Backward-chaining from a target goal schema (<code>solveGoalFrontier</code>) renders smaller missing-input forms and invalidates fewer downstream computations on partial edits than forward-push prompt chains.
+          Minimal goal-driven forms that shrink automatically as facts arrive, zero-invalidation caching on paraphrases,
+          selective cache reuse when one field changes, provenance pinning so noisy re-extraction never overwrites
+          human edits, and live WebMCP tool schemas synced to exact missing inputs.
         </p>
       </div>
       <div class="why-callout-item">
-        <h2>Confirm vs. falsify</h2>
+        <h2>How The Tests Work</h2>
         <p>
-          <strong>Confirm:</strong> upfront facts omit already-known inputs, paraphrases trigger 0 invalidations, and changing <code>destination</code> keeps <code>dates</code> and <code>budget</code> cached. <strong>Falsify:</strong> extraction errors cause oscillating forms that overwrite user-filled controls.
+          Tab 1 tests a "Book a Trip" schema: extract facts from one sentence, run a paraphrase early-cutoff check
+          (0 invalidations), change destination to verify unaffected nodes stay cached, and simulate noisy extraction.
+          Tab 2 scales to three multi-branch packs (including a 14-constraint SEV-1 Postmortem) with conditional rules.
         </p>
       </div>
     </section>
@@ -74,24 +84,24 @@
       <div class="try-grid">
         <div class="try-card">
           <div>
-            <strong>1. Extract &amp; Inspect Minimal Frontier</strong>
-            <p>Parse the Tokyo trip sentence into canonical facts and render a 2-field form strictly for missing leaves (<code>pace</code>, <code>international</code>).</p>
+            <strong>1. Shrink the Form to Missing Fields Only</strong>
+            <p>Extract origin, destination, dates, and budget from the Tokyo trip sentence so the generated form asks strictly for the 2 remaining fields (<code>pace</code>, <code>international</code>).</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="quick-try-1">Run Minimal Frontier Extraction</button>
+          <button type="button" class="btn btn-primary btn-sm" id="quick-try-1">Extract &amp; Render Minimal Form</button>
         </div>
         <div class="try-card">
           <div>
-            <strong>2. Prove Zero-Invalidation Early Cutoff</strong>
-            <p>Pull ready nodes, re-extract paraphrased prose ("Departing LHR on 12 November..."), and verify 0 invalidated nodes.</p>
+            <strong>2. Prove Paraphrases Trigger 0 Re-Runs (Early Cutoff)</strong>
+            <p>Generate ready outputs, re-parse differently worded prose with the same facts ("Departing LHR on 12 November..."), and confirm 0 cached nodes are invalidated.</p>
           </div>
-          <button type="button" class="btn btn-sm" id="quick-try-2">Run Paraphrase Early Cutoff</button>
+          <button type="button" class="btn btn-sm" id="quick-try-2">Test Paraphrase Early Cutoff (0 Re-Runs)</button>
         </div>
         <div class="try-card">
           <div>
-            <strong>3. Stress Test Transitive Blast Radius</strong>
-            <p>Open Tab 2 (Multi-Goal Workspace), switch to SEV-1 Postmortem [14 constraints], and toggle <code>customerDataExposed</code>.</p>
+            <strong>3. Trigger Conditional Branches in a 14-Node Schema</strong>
+            <p>Open Tab 2 (Multi-Goal Workspace), switch to SEV-1 Postmortem, and toggle <code>customerDataExposed</code> to watch legal compliance fields appear and disappear dynamically.</p>
           </div>
-          <button type="button" class="btn btn-sm" id="quick-try-3">Open Multi-Goal Stress Test</button>
+          <button type="button" class="btn btn-sm" id="quick-try-3">Open Multi-Goal Workspace</button>
         </div>
       </div>
     </section>
@@ -121,7 +131,7 @@
           aria-selected="true"
           aria-controls="tab-panel-simple"
         >
-          Tab 1: Simple Tests — "Book a Trip" Minimal Frontier &amp; Invalidation
+          1. "Book a Trip" — Minimal Form &amp; Selective Caching
         </button>
         <button
           type="button"
@@ -132,7 +142,7 @@
           aria-controls="tab-panel-complex"
           tabindex="-1"
         >
-          Tab 2: Complex App Stress Test — Adaptive Multi-Goal Workspace
+          2. Multi-Goal Workspace (Trip, SEV-1 Postmortem, Launch)
         </button>
       </div>
 
@@ -150,14 +160,14 @@
 
             <div class="button-row">
               <button type="button" class="btn btn-primary" id="simple-extract-btn">Extract Known Facts</button>
-              <button type="button" class="btn" id="simple-paraphrase-btn">Re-extract Paraphrased Text (0 Invalidations Test)</button>
+              <button type="button" class="btn" id="simple-paraphrase-btn">Re-parse Paraphrase (Verify 0 Re-Runs)</button>
             </div>
 
             <div class="button-row">
               <button type="button" class="btn btn-sm" id="simple-dest-btn">Change Destination: Tokyo -&gt; Paris</button>
-              <button type="button" class="btn btn-sm" id="simple-intl-btn">Toggle International &lt;-&gt; Domestic</button>
-              <button type="button" class="btn btn-teal btn-sm" id="simple-pull-btn">Pull Ready Nodes</button>
-              <button type="button" class="btn btn-danger btn-sm" id="simple-noisy-btn">Simulate Noisy Extraction (Falsification)</button>
+              <button type="button" class="btn btn-sm" id="simple-intl-btn">Toggle International (Add/Remove Visa Fields)</button>
+              <button type="button" class="btn btn-teal btn-sm" id="simple-pull-btn">Generate Ready Outputs</button>
+              <button type="button" class="btn btn-danger btn-sm" id="simple-noisy-btn">Simulate Noisy Re-Extraction (Test Pin Guard)</button>
               <button type="button" class="btn btn-sm" id="simple-reset-btn">Reset Scenario</button>
             </div>
 
@@ -570,6 +580,29 @@ if (url.pathname === '/api/extract-facts') {
         </div>
       </div>
     </section>
+
+    <details class="glossary-panel">
+      <summary>Key terms &amp; further reading</summary>
+      <dl class="glossary-list">
+        <dt><a href="https://en.wikipedia.org/wiki/Backward_chaining" target="_blank" rel="noopener noreferrer">Backward Chaining &#8599;</a></dt>
+        <dd>Starting from a required final deliverable and working backward through its prerequisites to find only the missing inputs needed next.</dd>
+
+        <dt><a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener noreferrer">Salsa Early-Cutoff Memoization &#8599;</a></dt>
+        <dd>Comparing normalized canonical facts before propagating updates so differently worded prose with the same facts triggers zero downstream re-runs.</dd>
+
+        <dt><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP (navigator.modelContext) &#8599;</a></dt>
+        <dd>Web API proposal for exposing page-scoped JSON Schema tools to browser agents; here the tool parameters track only the currently missing leaf fields.</dd>
+
+        <dt><a href="https://en.wikipedia.org/wiki/Data_lineage" target="_blank" rel="noopener noreferrer">Fact Provenance Pinning &#8599;</a></dt>
+        <dd>Recording whether each fact came from automated text extraction or direct human entry so noisy re-parsing flags a conflict instead of overwriting human edits.</dd>
+
+        <dt><a href="https://en.wikipedia.org/wiki/Directed_acyclic_graph" target="_blank" rel="noopener noreferrer">Conditional Sub-Goal DAG &#8599;</a></dt>
+        <dd>An acyclic dependency graph with boolean predicates (like <code>international === true</code>) that attach or remove extra required fields automatically.</dd>
+
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortController" target="_blank" rel="noopener noreferrer">AbortController &#8599;</a></dt>
+        <dd>Standard browser cancellation signal used to halt in-flight <code>/api/pull-goal-node</code> NDJSON synthesis streams on demand.</dd>
+      </dl>
+    </details>
   </main>
 </body>
 </html>
