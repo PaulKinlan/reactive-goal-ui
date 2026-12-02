@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>reactive-goal-ui — Goal-Driven Pull &amp; Backward-Chaining Reactivity</title>
+  <title>Meridian Travel — Goal-Driven Freeform &amp; Voice Reactive UI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
@@ -15,12 +15,14 @@
     <div class="topbar-inner">
       <div class="topbar-brand">
         <span>reactive-goal-ui</span>
+        <span class="topbar-sep" aria-hidden="true">/</span>
+        <span class="topbar-sub">Meridian Travel</span>
       </div>
       <nav class="topbar-links" aria-label="Primary references">
         <a href="https://aifoc.us/latency/" target="_blank" rel="noopener noreferrer">Essay: aifoc.us/latency</a>
         <a href="https://aifoc.us/projects/" target="_blank" rel="noopener noreferrer">aifoc.us/projects</a>
         <a href="https://github.com/PaulKinlan/reactive-goal-ui" target="_blank" rel="noopener noreferrer">GitHub: reactive-goal-ui</a>
-        <a href="https://github.com/PaulKinlan/reactive-prompt" target="_blank" rel="noopener noreferrer">Prior art: reactive-prompt</a>
+        <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">Spec: WebMCP</a>
         <a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener noreferrer">Spec: Salsa Memoization</a>
       </nav>
     </div>
@@ -28,290 +30,545 @@
 
   <main class="page-shell">
     <section class="hero">
-      <p class="eyebrow">Interactive Web Platform Lab &middot; Backward-Chaining Reactivity</p>
-      <h1>Goal-Driven Pull &amp; Backward-Chaining Reactivity</h1>
+      <p class="eyebrow">Interactive Web Platform Lab &middot; Backward-Chaining Goal UI</p>
+      <h1>Meridian Travel: Freeform &amp; Voice Booking Powered by a Backward-Chaining Solver</h1>
       <p class="hero-lead">
-        Instead of re-running an entire prompt chain on every keystroke or forcing visitors through a static form, this
-        lab starts from a target goal schema, extracts structured facts from free text, renders an HTML form and live
+        Type or speak what you need in plain language. Instead of forcing visitors through static multi-page wizards,
+        a backward-chaining constraint solver extracts canonical facts, builds editable filter chips with human
+        provenance pinning, renders only the remaining missing inputs, preserves unchanged filters from cache on
+        follow-up edits, and exports a live
         <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a>
-        tool schema strictly for the missing fields, and uses
-        <a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener noreferrer">Salsa early-cutoff memoization</a>
-        to invalidate only downstream outputs affected by a real change.
+        tool schema synced to exact missing fields.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how to test">
       <div class="why-callout-item">
         <h2>Why This Matters</h2>
         <p>
-          Forward-push prompt chains waste tokens by re-running unrelated downstream steps whenever wording changes,
-          while static multi-page wizards ask users to re-enter facts they already gave in their opening prompt.
+          Static booking forms force travellers to click through every field even when they already stated origin,
+          destination, month, and budget in one sentence, while naive prompt chains re-run everything on follow-up edits.
         </p>
       </div>
       <div class="why-callout-item">
         <h2>What This Opens Up</h2>
         <p>
-          Minimal goal-driven forms that shrink automatically as facts arrive, zero-invalidation caching on paraphrases,
-          selective cache reuse when one field changes, provenance pinning so noisy re-extraction never overwrites
-          human edits, and live WebMCP tool schemas synced to exact missing inputs.
+          Freeform text and voice search that compiles into live filter pills, minimal missing-input forms, selective
+          cache reuse across conversational edits, human-pinned DOM overrides, guarded destructive actions, and live
+          WebMCP schemas.
         </p>
       </div>
       <div class="why-callout-item">
-        <h2>How The Tests Work</h2>
+        <h2>How To Test</h2>
         <p>
-          Tab 1 tests a "Book a Trip" schema: extract facts from one sentence, run a paraphrase early-cutoff check
-          (0 invalidations), change destination to verify unaffected nodes stay cached, and simulate noisy extraction.
-          Tab 2 scales to three multi-branch packs (including a 14-constraint SEV-1 Postmortem) with conditional rules.
+          Click the Lisbon weekend preset, then click the Barcelona + surfboard follow-up to watch unchanged chips stay
+          cached. Manually adjust a chip to pin it, then try the Greece package, BA452 check-in, and guarded REF-8821
+          cancellation cards.
         </p>
       </div>
     </section>
 
     <nav class="lab-jump-bar" aria-label="Quick section navigation">
-      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Live Experiment</a>
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Meridian Travel Demo</a>
+      <a class="jump-pill jump-pill-demo" href="#under-hood-drawer">Solver &amp; WebMCP Inspector</a>
       <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
       <a class="jump-pill jump-pill-demo" href="#architecture">Architecture &amp; Tradeoffs</a>
     </nav>
 
-    <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
-
-    <section class="panel" aria-label="3 things to try">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">3 Things To Try</h2>
-          <p class="panel-subtitle">Each action runs the live constraint solver and appends canonical diffs to the trace inspector below.</p>
-        </div>
-      </div>
-      <div class="try-grid">
-        <div class="try-card">
-          <div>
-            <strong>1. Shrink the Form to Missing Fields Only</strong>
-            <p>Extract origin, destination, dates, and budget from the Tokyo trip sentence so the generated form asks strictly for the 2 remaining fields (<code>pace</code>, <code>international</code>).</p>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="quick-try-1">Extract &amp; Render Minimal Form</button>
-        </div>
-        <div class="try-card">
-          <div>
-            <strong>2. Prove Paraphrases Trigger 0 Re-Runs (Early Cutoff)</strong>
-            <p>Generate ready outputs, re-parse differently worded prose with the same facts ("Departing LHR on 12 November..."), and confirm 0 cached nodes are invalidated.</p>
-          </div>
-          <button type="button" class="btn btn-sm" id="quick-try-2">Test Paraphrase Early Cutoff (0 Re-Runs)</button>
-        </div>
-        <div class="try-card">
-          <div>
-            <strong>3. Trigger Conditional Branches in a 14-Node Schema</strong>
-            <p>Open Tab 2 (Multi-Goal Workspace), switch to SEV-1 Postmortem, and toggle <code>customerDataExposed</code> to watch legal compliance fields appear and disappear dynamically.</p>
-          </div>
-          <button type="button" class="btn btn-sm" id="quick-try-3">Open Multi-Goal Workspace</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="engine-bar" aria-label="Execution engine configuration">
-      <div class="engine-controls">
-        <span class="engine-label">Extraction / Pull Engine</span>
-        <button type="button" class="btn btn-sm btn-pill btn-active" id="engine-worker-btn" aria-pressed="true">
-          Worker Deterministic (/api/extract-facts + NDJSON)
-        </button>
-        <button type="button" class="btn btn-sm btn-pill" id="engine-builtin-btn" aria-pressed="false">
-          Chrome Built-in AI (LanguageModel)
-        </button>
-      </div>
-      <div class="status-banner" id="builtin-ai-status">
-        Checking globalThis.LanguageModel capability...
-      </div>
-    </section>
-
-    <section aria-label="Interactive workspace">
-      <div class="tabs-bar" role="tablist" aria-label="Lab gears">
-        <button
-          type="button"
-          class="tab-btn"
-          id="tab-btn-simple"
-          role="tab"
-          aria-selected="true"
-          aria-controls="tab-panel-simple"
-        >
-          1. "Book a Trip" — Minimal Form &amp; Selective Caching
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          id="tab-btn-complex"
-          role="tab"
-          aria-selected="false"
-          aria-controls="tab-panel-complex"
-          tabindex="-1"
-        >
-          2. Multi-Goal Workspace (Trip, SEV-1 Postmortem, Launch)
-        </button>
-      </div>
-
-      <div class="tab-panel" id="tab-panel-simple" role="tabpanel" aria-labelledby="tab-btn-simple">
-        <div class="metrics-strip" id="simple-metrics"></div>
-
-        <div class="workspace-split">
-          <div class="subcard">
-            <h3 class="subcard-title">1. Natural-Language Intake &amp; Canonical Controls</h3>
+    <section id="live-demo" class="live-demo-anchor live-demo-stack" tabindex="-1" aria-label="Meridian Travel interactive booking demo">
+      <div class="travel-shell">
+        <header class="travel-header">
+          <div class="travel-brand">
+            <span class="travel-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+                <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8" />
+                <path d="M12 5.2 15.2 12 12 18.8 8.8 12 12 5.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+              </svg>
+            </span>
             <div>
-              <label class="field-label" for="simple-intake">Trip Intake Prose</label>
-              <textarea id="simple-intake"></textarea>
-              <span class="field-help">Parser extracts origin, destination, dates, and budget while leaving pace and international unset.</span>
+              <h2 class="travel-brand-name">Meridian Travel</h2>
+              <p class="travel-brand-tag">Flights, Holidays &amp; Travel Actions &middot; Freeform Text or Voice</p>
             </div>
+          </div>
+          <div class="travel-header-meta">
+            <span class="badge badge-ready" id="travel-intent-badge">Flights</span>
+            <span class="badge" id="travel-latency-badge">Instant Local &middot; 0.3 ms</span>
+          </div>
+        </header>
 
+        <div class="travel-search-card">
+          <label class="field-label" for="travel-query-input">Describe your trip, follow-up change, check-in, or booking action</label>
+          <div class="travel-input-row">
+            <input
+              type="text"
+              id="travel-query-input"
+              class="travel-query-input"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="e.g. Weekend in Lisbon from London in May under £500, direct flights only"
+            >
+            <button
+              type="button"
+              id="travel-mic-btn"
+              class="btn btn-mic"
+              aria-pressed="false"
+              aria-label="Toggle voice input"
+              title="Speak your travel request using Web Speech API"
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.9" />
+                <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+              </svg>
+              <span id="travel-mic-label">Voice</span>
+            </button>
+            <button type="button" id="travel-parse-btn" class="btn btn-primary">Search</button>
+            <button type="button" id="travel-clear-btn" class="btn">Clear</button>
+          </div>
+
+          <div class="travel-voice-bar" id="travel-voice-status" role="status" aria-live="polite">
+            Live-as-you-type parsing active (&lt;10 ms local). Tap Voice to dictate via Web Speech API.
+          </div>
+
+          <div class="travel-presets-wrap">
+            <span class="travel-section-kicker">Try realistic prompts:</span>
+            <div class="travel-presets-grid" id="travel-presets-row" role="group" aria-label="Realistic travel prompt presets"></div>
+          </div>
+
+          <div class="travel-engine-strip" aria-label="Parser and LLM engine switcher">
+            <div class="travel-engine-buttons" role="group" aria-label="Choose extraction engine">
+              <span class="engine-label">Engine</span>
+              <button type="button" class="btn btn-sm btn-pill btn-active" id="travel-eng-local" aria-pressed="true">
+                Instant Local Parser (&lt;10 ms)
+              </button>
+              <button type="button" class="btn btn-sm btn-pill" id="travel-eng-builtin" aria-pressed="false">
+                Chrome Built-in AI
+              </button>
+              <button type="button" class="btn btn-sm btn-pill" id="travel-eng-pa" aria-pressed="false">
+                Port Authority AI Router
+              </button>
+              <button type="button" class="btn btn-sm btn-pill" id="travel-eng-ollama" aria-pressed="false">
+                Local Ollama
+              </button>
+            </div>
+            <div class="travel-engine-detail" id="travel-engine-detail">
+              <span class="status-banner" id="travel-engine-status">Instant deterministic canonical parser (&lt;10 ms live-as-you-type).</span>
+            </div>
+          </div>
+
+          <div class="travel-engine-extra" id="travel-pa-panel" hidden>
             <div class="button-row">
-              <button type="button" class="btn btn-primary" id="simple-extract-btn">Extract Known Facts</button>
-              <button type="button" class="btn" id="simple-paraphrase-btn">Re-parse Paraphrase (Verify 0 Re-Runs)</button>
+              <button type="button" class="btn btn-sm btn-teal" id="travel-pa-connect-btn">Connect Port Authority (llmchannel.dev)</button>
+              <span class="status-banner" id="travel-pa-status">Not connected (lazy-loaded only on click).</span>
             </div>
-
-            <div class="button-row">
-              <button type="button" class="btn btn-sm" id="simple-dest-btn">Change Destination: Tokyo -&gt; Paris</button>
-              <button type="button" class="btn btn-sm" id="simple-intl-btn">Toggle International (Add/Remove Visa Fields)</button>
-              <button type="button" class="btn btn-teal btn-sm" id="simple-pull-btn">Generate Ready Outputs</button>
-              <button type="button" class="btn btn-danger btn-sm" id="simple-noisy-btn">Simulate Noisy Re-Extraction (Test Pin Guard)</button>
-              <button type="button" class="btn btn-sm" id="simple-reset-btn">Reset Scenario</button>
-            </div>
-
-            <div>
-              <h4 class="field-label">2. Dynamically Generated Missing Frontier Form</h4>
-              <p class="field-help" id="simple-frontier-count"></p>
-              <form class="frontier-form" id="simple-frontier-form"></form>
-            </div>
+            <p class="travel-iframe-notice" id="travel-pa-iframe-notice" hidden>
+              Port Authority refuses nested iframes for origin security.
+              <a href="https://reactive-goal-ui.kinlan-test.workers.dev/" target="_blank" rel="noopener noreferrer">Open Meridian Travel full screen &#8599;</a>
+              to connect Port Authority, or stay on Instant Local / Chrome Built-in AI / Local Ollama.
+            </p>
           </div>
 
-          <div class="subcard">
-            <h3 class="subcard-title">3. Known Facts, Provenance Pinning &amp; Invalidation Diff</h3>
-            <div class="conflict-banner" id="simple-conflict-banner" role="status" aria-live="polite" hidden></div>
-            <div class="facts-grid" id="simple-facts-grid"></div>
-
-            <div>
-              <h4 class="field-label">Selective Invalidation vs. Reused Cache</h4>
-              <div class="node-inspector" id="simple-invalidation-summary"></div>
-            </div>
-
-            <div>
-              <h4 class="field-label">Unlocked Derived Artifacts</h4>
-              <div class="artifacts-grid" id="simple-artifacts-grid"></div>
+          <div class="travel-engine-extra" id="travel-ollama-panel" hidden>
+            <div class="travel-ollama-row">
+              <label class="field-label" for="travel-ollama-model">Ollama model (<code>http://localhost:11434</code>)</label>
+              <div class="button-row">
+                <input type="text" id="travel-ollama-model" class="travel-ollama-input" value="qwen2.5:7b" placeholder="qwen2.5:7b">
+                <button type="button" class="btn btn-sm btn-primary" id="travel-ollama-run-btn">Extract with Ollama</button>
+              </div>
+              <span class="field-help" id="travel-ollama-status">Calls <code>http://localhost:11434/v1/chat/completions</code> directly from your browser; falls back to Instant Local if unreachable.</span>
             </div>
           </div>
+        </div>
+
+        <div class="conflict-banner" id="travel-conflict-banner" role="status" aria-live="polite" hidden></div>
+
+        <div class="travel-state-grid">
+          <section class="travel-pills-card" aria-label="Active extracted and human-pinned filter pills">
+            <div class="travel-card-head">
+              <div>
+                <h3 class="travel-card-title">Active Filters &amp; Extracted Facts</h3>
+                <p class="field-help">Click a chip to adjust and pin it (re-typing prose will never clobber a <strong>Pinned</strong> chip). Unchanged pills stay <strong>Kept from cache</strong>.</p>
+              </div>
+              <span class="badge badge-cached" id="travel-cache-pill">0 kept from cache</span>
+            </div>
+            <div class="travel-pills-row" id="travel-pills-row"></div>
+          </section>
+
+          <section class="travel-missing-card" aria-label="Remaining missing inputs micro-form">
+            <div class="travel-card-head">
+              <div>
+                <h3 class="travel-card-title" id="travel-missing-heading">Still needed</h3>
+                <p class="field-help" id="travel-missing-subtitle">Only unsatisfied required inputs appear here.</p>
+              </div>
+              <span class="badge badge-missing" id="travel-missing-badge">2 missing</span>
+            </div>
+            <form class="travel-missing-form" id="travel-missing-form"></form>
+          </section>
+        </div>
+
+        <div class="travel-confirmation-banner" id="travel-confirmation-banner" role="status" aria-live="polite" hidden></div>
+
+        <section class="travel-results-section" aria-label="Live travel results and matched actions">
+          <div class="travel-results-head">
+            <div>
+              <h3 class="travel-results-title" id="travel-results-title">Matching Direct Flights</h3>
+              <p class="panel-subtitle" id="travel-results-subtitle"></p>
+            </div>
+            <div class="travel-results-meta" id="travel-results-meta"></div>
+          </div>
+          <div class="travel-results-container" id="travel-results-container"></div>
+        </section>
+
+        <div class="travel-telemetry-strip">
+          <span class="status-banner" id="travel-telemetry-line"></span>
+          <button type="button" class="btn btn-sm" id="travel-open-inspector-btn">Inspect Solver &amp; WebMCP Schema</button>
         </div>
       </div>
 
-      <div class="tab-panel" id="tab-panel-complex" role="tabpanel" aria-labelledby="tab-btn-complex" hidden>
-        <div class="panel-header">
-          <div class="pack-switcher" id="complex-pack-switcher" role="group" aria-label="Goal Pack Switcher"></div>
-          <div class="button-row">
-            <button type="button" class="btn btn-teal btn-sm" id="complex-pull-ready-btn">Pull Ready Nodes</button>
-            <button type="button" class="btn btn-danger btn-sm" id="complex-abort-btn" disabled>Cancel In-Flight Pull</button>
-            <button type="button" class="btn btn-sm" id="complex-reset-btn">Reset Pack</button>
-          </div>
-        </div>
-
-        <div class="metrics-strip" id="complex-metrics"></div>
-
-        <div class="workspace-split">
-          <div class="subcard">
-            <h3 class="subcard-title">Intake Prose &amp; Conditional Mutation Tests</h3>
-            <div>
-              <label class="field-label" for="complex-intake">Domain Intake Text</label>
-              <textarea id="complex-intake"></textarea>
-            </div>
-            <div class="button-row">
-              <button type="button" class="btn btn-primary btn-sm" id="complex-extract-btn">Extract Known Facts</button>
-              <button type="button" class="btn btn-sm" id="complex-paraphrase-btn">Re-extract Paraphrased Text (0 Invalidations)</button>
-            </div>
-            <div class="button-row" id="complex-mutation-buttons"></div>
-
-            <div>
-              <h4 class="field-label">Minimal Missing Leaf Frontier Form</h4>
-              <p class="field-help" id="complex-frontier-count"></p>
-              <form class="frontier-form" id="complex-frontier-form"></form>
-            </div>
-          </div>
-
-          <div class="subcard">
-            <h3 class="subcard-title">Known Satisfied Leaves &amp; Provenance</h3>
-            <p class="field-help">Clearing, cycling, pinning, or toggling any satisfied leaf tracks human provenance and invalidates only transitive downstream nodes.</p>
-            <div class="conflict-banner" id="complex-conflict-banner" role="status" aria-live="polite" hidden></div>
-            <div class="facts-grid" id="complex-facts-grid"></div>
-          </div>
-        </div>
-
-        <div class="subcard">
-          <div class="panel-header">
-            <div>
-              <h3 class="subcard-title">Live Backward-Chaining Dependency Tree</h3>
-              <p class="panel-subtitle" id="complex-pack-desc"></p>
-            </div>
-            <div class="dag-legend" aria-label="Node state legend">
-              <span class="badge badge-satisfied">satisfied</span>
-              <span class="badge badge-cached">cached</span>
-              <span class="badge badge-missing">missing</span>
-              <span class="badge badge-ready">ready</span>
-              <span class="badge badge-invalidated">invalidated</span>
-              <span class="badge badge-blocked">blocked</span>
-              <span class="badge badge-conditional-inactive">conditional-inactive</span>
-            </div>
-          </div>
-          <div class="dag-board" id="complex-dag-container"></div>
-          <div class="node-inspector" id="complex-node-inspector">
-            Select any node in the dependency tree to inspect its active prerequisites, dependents, provenance, and canonical signature.
-          </div>
-        </div>
-
-        <div class="subcard">
-          <h3 class="subcard-title">Progressive Unlocking Artifact Pane</h3>
-          <p class="panel-subtitle">Independent branches turn ready and render structured output immediately while incomplete sibling branches list exact blocking inputs.</p>
-          <div class="artifacts-grid" id="complex-artifacts-grid"></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="wire-group" aria-label="Runtime telemetry and schema inspection">
-      <details class="wire-details" name="wire" open>
-        <summary class="wire-summary">
-          <span>Constraint Diff &amp; HTTP Wire Trace Inspector</span>
+      <details id="under-hood-drawer" class="under-hood-drawer">
+        <summary class="under-hood-summary">
+          <span>Under the hood: Backward-Chaining Solver, Cache Reuse &amp; WebMCP Schema</span>
+          <span class="under-hood-hint">Expand technical inspector, paraphrase 0-re-run test, SEV-1/Launch DAGs &amp; trace</span>
         </summary>
-        <div class="wire-body">
-          <div class="button-row">
-            <button type="button" class="btn btn-sm" id="clear-trace-btn">Clear Trace</button>
-          </div>
-          <pre class="code-view" tabindex="0"><code id="wire-trace-log"></code></pre>
+
+        <div class="under-hood-body">
+          <section class="panel" aria-label="Meridian Travel live WebMCP schema">
+            <div class="panel-header">
+              <div>
+                <h3 class="panel-title">Live Meridian Travel WebMCP Tool Schema</h3>
+                <p class="panel-subtitle">Updates on every keystroke, voice transcript, or chip edit to expose strictly the currently missing required fields.</p>
+              </div>
+              <div class="button-row">
+                <button type="button" class="btn btn-teal btn-sm" id="travel-webmcp-sync-btn">Sync Travel Tool to navigator.modelContext</button>
+                <span class="status-banner" id="travel-webmcp-status">Checking navigator.modelContext...</span>
+              </div>
+            </div>
+            <pre class="code-view" tabindex="0"><code id="travel-webmcp-view" data-lang="json"></code></pre>
+          </section>
+
+          <section class="panel" aria-label="Travel scenario mapping table">
+            <div class="panel-header">
+              <div>
+                <h3 class="panel-title">How Each Travel Flow Maps to the Backward-Chaining Solver</h3>
+                <p class="panel-subtitle">Every consumer interaction above exercises a core solver invariant.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="solver-map-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Travel Scenario</th>
+                    <th scope="col">Goal Intent</th>
+                    <th scope="col">Solver Mechanism</th>
+                    <th scope="col">Observable Signal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Lisbon weekend under £500</td>
+                    <td><code>flight-search</code></td>
+                    <td>Minimal Missing Frontier</td>
+                    <td>Omits origin, destination, month, budget, stops; asks only for <code>cabinClass</code> &amp; <code>returnFlexibility</code>.</td>
+                  </tr>
+                  <tr>
+                    <td>Actually make it Barcelona, 2 adults, surfboard</td>
+                    <td><code>flight-search</code></td>
+                    <td>Selective Cache Reuse + Conditional Rule</td>
+                    <td>Marks <code>May</code>, <code>£500</code>, <code>Direct</code> as <code>Kept from cache</code> while adding conditional hold fee.</td>
+                  </tr>
+                  <tr>
+                    <td>Manual chip adjustment + new prose</td>
+                    <td>Any intent</td>
+                    <td>Fact Provenance Pinning</td>
+                    <td>Adds <code>Pinned</code> badge; conflicting prose raises conflict banner with 0 silent overwrites.</td>
+                  </tr>
+                  <tr>
+                    <td>Greece family beach holiday (1 child)</td>
+                    <td><code>holiday-package</code></td>
+                    <td>Conditional Sub-Goal Predicate</td>
+                    <td>Predicate <code>children &gt; 0</code> activates only <code>childAge</code> in the missing-input form.</td>
+                  </tr>
+                  <tr>
+                    <td>Check in BA452 / Cancel REF-8821</td>
+                    <td><code>flight-checkin</code> / <code>cancel-refund</code></td>
+                    <td>Action Matcher + Confirmation Guard</td>
+                    <td>Pre-fills known fields; destructive cancel/refund never auto-submits without explicit click.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel" aria-label="3 technical solver verification tests">
+            <div class="panel-header">
+              <div>
+                <h3 class="panel-title">Technical Solver Verification: 3 Things To Try</h3>
+                <p class="panel-subtitle">Run deterministic solver tests against <code>public/lib/goal-solver.js</code> and Cloudflare Worker endpoints.</p>
+              </div>
+            </div>
+            <div class="try-grid">
+              <div class="try-card">
+                <div>
+                  <strong>1. Shrink the Form to Missing Fields Only</strong>
+                  <p>Extract origin, destination, dates, and budget from the Tokyo trip sentence so the generated form asks strictly for the 2 remaining fields (<code>pace</code>, <code>international</code>).</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="quick-try-1">Extract &amp; Render Minimal Form</button>
+              </div>
+              <div class="try-card">
+                <div>
+                  <strong>2. Prove Paraphrases Trigger 0 Re-Runs (Early Cutoff)</strong>
+                  <p>Generate ready outputs, re-parse differently worded prose with the same facts (&ldquo;Departing LHR on 12 November...&rdquo;), and confirm 0 cached nodes are invalidated.</p>
+                </div>
+                <button type="button" class="btn btn-sm" id="quick-try-2">Test Paraphrase Early Cutoff (0 Re-Runs)</button>
+              </div>
+              <div class="try-card">
+                <div>
+                  <strong>3. Trigger Conditional Branches in a 14-Node Schema</strong>
+                  <p>Open Tab 2 (Multi-Goal Workspace), switch to SEV-1 Postmortem, and toggle <code>customerDataExposed</code> to watch legal compliance fields appear and disappear dynamically.</p>
+                </div>
+                <button type="button" class="btn btn-sm" id="quick-try-3">Open Multi-Goal Workspace</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="engine-bar" aria-label="Worker and built-in AI solver engine configuration">
+            <div class="engine-controls">
+              <span class="engine-label">Solver Pull Engine</span>
+              <button type="button" class="btn btn-sm btn-pill btn-active" id="engine-worker-btn" aria-pressed="true">
+                Worker Deterministic (/api/extract-facts + NDJSON)
+              </button>
+              <button type="button" class="btn btn-sm btn-pill" id="engine-builtin-btn" aria-pressed="false">
+                Chrome Built-in AI (LanguageModel)
+              </button>
+            </div>
+            <div class="status-banner" id="builtin-ai-status">
+              Checking globalThis.LanguageModel capability...
+            </div>
+          </section>
+
+          <section aria-label="Interactive solver verification workspace">
+            <div class="tabs-bar" role="tablist" aria-label="Solver verification views">
+              <button
+                type="button"
+                class="tab-btn"
+                id="tab-btn-simple"
+                role="tab"
+                aria-selected="true"
+                aria-controls="tab-panel-simple"
+              >
+                1. &ldquo;Book a Trip&rdquo; &mdash; Paraphrase Cutoff &amp; Pin Guard
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                id="tab-btn-complex"
+                role="tab"
+                aria-selected="false"
+                aria-controls="tab-panel-complex"
+                tabindex="-1"
+              >
+                2. Multi-Goal DAGs (Trip, SEV-1 Postmortem, Launch)
+              </button>
+            </div>
+
+            <div class="tab-panel" id="tab-panel-simple" role="tabpanel" aria-labelledby="tab-btn-simple">
+              <div class="metrics-strip" id="simple-metrics"></div>
+
+              <div class="workspace-split">
+                <div class="subcard">
+                  <h3 class="subcard-title">1. Natural-Language Intake &amp; Canonical Controls</h3>
+                  <div>
+                    <label class="field-label" for="simple-intake">Trip Intake Prose</label>
+                    <textarea id="simple-intake"></textarea>
+                    <span class="field-help">Parser extracts origin, destination, dates, and budget while leaving pace and international unset.</span>
+                  </div>
+
+                  <div class="button-row">
+                    <button type="button" class="btn btn-primary" id="simple-extract-btn">Extract Known Facts</button>
+                    <button type="button" class="btn" id="simple-paraphrase-btn">Re-parse Paraphrase (Verify 0 Re-Runs)</button>
+                  </div>
+
+                  <div class="button-row">
+                    <button type="button" class="btn btn-sm" id="simple-dest-btn">Change Destination: Tokyo -&gt; Paris</button>
+                    <button type="button" class="btn btn-sm" id="simple-intl-btn">Toggle International (Add/Remove Visa Fields)</button>
+                    <button type="button" class="btn btn-teal btn-sm" id="simple-pull-btn">Generate Ready Outputs</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="simple-noisy-btn">Simulate Noisy Re-Extraction (Test Pin Guard)</button>
+                    <button type="button" class="btn btn-sm" id="simple-reset-btn">Reset Scenario</button>
+                  </div>
+
+                  <div>
+                    <h4 class="field-label">2. Dynamically Generated Missing Frontier Form</h4>
+                    <p class="field-help" id="simple-frontier-count"></p>
+                    <form class="frontier-form" id="simple-frontier-form"></form>
+                  </div>
+                </div>
+
+                <div class="subcard">
+                  <h3 class="subcard-title">3. Known Facts, Provenance Pinning &amp; Invalidation Diff</h3>
+                  <div class="conflict-banner" id="simple-conflict-banner" role="status" aria-live="polite" hidden></div>
+                  <div class="facts-grid" id="simple-facts-grid"></div>
+
+                  <div>
+                    <h4 class="field-label">Selective Invalidation vs. Reused Cache</h4>
+                    <div class="node-inspector" id="simple-invalidation-summary"></div>
+                  </div>
+
+                  <div>
+                    <h4 class="field-label">Unlocked Derived Artifacts</h4>
+                    <div class="artifacts-grid" id="simple-artifacts-grid"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-panel" id="tab-panel-complex" role="tabpanel" aria-labelledby="tab-btn-complex" hidden>
+              <div class="panel-header">
+                <div class="pack-switcher" id="complex-pack-switcher" role="group" aria-label="Goal Pack Switcher"></div>
+                <div class="button-row">
+                  <button type="button" class="btn btn-teal btn-sm" id="complex-pull-ready-btn">Pull Ready Nodes</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="complex-abort-btn" disabled>Cancel In-Flight Pull</button>
+                  <button type="button" class="btn btn-sm" id="complex-reset-btn">Reset Pack</button>
+                </div>
+              </div>
+
+              <div class="metrics-strip" id="complex-metrics"></div>
+
+              <div class="workspace-split">
+                <div class="subcard">
+                  <h3 class="subcard-title">Intake Prose &amp; Conditional Mutation Tests</h3>
+                  <div>
+                    <label class="field-label" for="complex-intake">Domain Intake Text</label>
+                    <textarea id="complex-intake"></textarea>
+                  </div>
+                  <div class="button-row">
+                    <button type="button" class="btn btn-primary btn-sm" id="complex-extract-btn">Extract Known Facts</button>
+                    <button type="button" class="btn btn-sm" id="complex-paraphrase-btn">Re-extract Paraphrased Text (0 Invalidations)</button>
+                  </div>
+                  <div class="button-row" id="complex-mutation-buttons"></div>
+
+                  <div>
+                    <h4 class="field-label">Minimal Missing Leaf Frontier Form</h4>
+                    <p class="field-help" id="complex-frontier-count"></p>
+                    <form class="frontier-form" id="complex-frontier-form"></form>
+                  </div>
+                </div>
+
+                <div class="subcard">
+                  <h3 class="subcard-title">Known Satisfied Leaves &amp; Provenance</h3>
+                  <p class="field-help">Clearing, cycling, pinning, or toggling any satisfied leaf tracks human provenance and invalidates only transitive downstream nodes.</p>
+                  <div class="conflict-banner" id="complex-conflict-banner" role="status" aria-live="polite" hidden></div>
+                  <div class="facts-grid" id="complex-facts-grid"></div>
+                </div>
+              </div>
+
+              <div class="subcard">
+                <div class="panel-header">
+                  <div>
+                    <h3 class="subcard-title">Live Backward-Chaining Dependency Tree</h3>
+                    <p class="panel-subtitle" id="complex-pack-desc"></p>
+                  </div>
+                  <div class="dag-legend" aria-label="Node state legend">
+                    <span class="badge badge-satisfied">satisfied</span>
+                    <span class="badge badge-cached">cached</span>
+                    <span class="badge badge-missing">missing</span>
+                    <span class="badge badge-ready">ready</span>
+                    <span class="badge badge-invalidated">invalidated</span>
+                    <span class="badge badge-blocked">blocked</span>
+                    <span class="badge badge-conditional-inactive">conditional-inactive</span>
+                  </div>
+                </div>
+                <div class="dag-board" id="complex-dag-container"></div>
+                <div class="node-inspector" id="complex-node-inspector">
+                  Select any node in the dependency tree to inspect its active prerequisites, dependents, provenance, and canonical signature.
+                </div>
+              </div>
+
+              <div class="subcard">
+                <h3 class="subcard-title">Progressive Unlocking Artifact Pane</h3>
+                <p class="panel-subtitle">Independent branches turn ready and render structured output immediately while incomplete sibling branches list exact blocking inputs.</p>
+                <div class="artifacts-grid" id="complex-artifacts-grid"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="wire-group" aria-label="Runtime telemetry and schema inspection">
+            <details class="wire-details" name="wire" open>
+              <summary class="wire-summary">
+                <span>Execution Trace &amp; Constraint Diff Wire Log</span>
+              </summary>
+              <div class="wire-body">
+                <div class="button-row">
+                  <button type="button" class="btn btn-sm" id="clear-trace-btn">Clear Trace</button>
+                </div>
+                <pre class="code-view" tabindex="0"><code id="wire-trace-log"></code></pre>
+              </div>
+            </details>
+
+            <details class="wire-details" name="wire">
+              <summary class="wire-summary">
+                <span>Solver Pack WebMCP Tool JSON Schema (Derived from missingLeaves)</span>
+              </summary>
+              <div class="wire-body">
+                <div class="button-row">
+                  <button type="button" class="btn btn-teal btn-sm" id="webmcp-sync-btn">Sync Pack Tool to navigator.modelContext</button>
+                  <span class="status-banner" id="webmcp-status">Checking navigator.modelContext availability...</span>
+                </div>
+                <pre class="code-view" tabindex="0"><code id="webmcp-schema-view" data-lang="json"></code></pre>
+              </div>
+            </details>
+
+            <details class="wire-details" name="wire">
+              <summary class="wire-summary">
+                <span>Canonical Schema &amp; Salsa Memo Table Snapshot</span>
+              </summary>
+              <div class="wire-body">
+                <pre class="code-view" tabindex="0"><code id="schema-memo-view" data-lang="json"></code></pre>
+              </div>
+            </details>
+          </section>
         </div>
       </details>
 
-      <details class="wire-details" name="wire">
-        <summary class="wire-summary">
-          <span>Live WebMCP Tool JSON Schema (Derived from missingLeaves)</span>
-        </summary>
-        <div class="wire-body">
-          <div class="button-row">
-            <button type="button" class="btn btn-teal btn-sm" id="webmcp-sync-btn">Sync Tool to navigator.modelContext</button>
-            <span class="status-banner" id="webmcp-status">Checking navigator.modelContext availability...</span>
-          </div>
-          <pre class="code-view" tabindex="0"><code id="webmcp-schema-view" data-lang="json"></code></pre>
-        </div>
-      </details>
+      <details class="glossary-panel">
+        <summary>Key terms &amp; further reading</summary>
+        <dl class="glossary-list">
+          <dt><a href="https://en.wikipedia.org/wiki/Backward_chaining" target="_blank" rel="noopener noreferrer">Backward Chaining &#8599;</a></dt>
+          <dd>Starting from a required target booking or action schema and tracing prerequisites backward so the UI asks strictly for the missing inputs.</dd>
 
-      <details class="wire-details" name="wire">
-        <summary class="wire-summary">
-          <span>Canonical Schema &amp; Salsa Memo Table Snapshot</span>
-        </summary>
-        <div class="wire-body">
-          <pre class="code-view" tabindex="0"><code id="schema-memo-view" data-lang="json"></code></pre>
-        </div>
+          <dt><a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener noreferrer">Salsa Early-Cutoff Memoization &#8599;</a></dt>
+          <dd>Comparing normalized canonical facts before propagating invalidation so unchanged filters stay cached across follow-up edits and paraphrases.</dd>
+
+          <dt><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP (navigator.modelContext) &#8599;</a></dt>
+          <dd>Web API proposal for exposing page-scoped JSON Schema tools to browser agents; here the tool parameters track only currently missing inputs.</dd>
+
+          <dt><a href="https://en.wikipedia.org/wiki/Data_lineage" target="_blank" rel="noopener noreferrer">Fact Provenance Pinning &#8599;</a></dt>
+          <dd>Recording whether each filter chip came from automated text/voice parsing or a manual human edit so subsequent prose never overwrites pinned values.</dd>
+
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API" target="_blank" rel="noopener noreferrer">Web Speech API (SpeechRecognition) &#8599;</a></dt>
+          <dd>Browser voice-to-text interface feeding live interim and final transcripts straight into the travel parser when supported and permitted.</dd>
+
+          <dt><a href="https://port-authority.dev/ai-router/" target="_blank" rel="noopener noreferrer">Port Authority AI Router &#8599;</a></dt>
+          <dd>Cross-origin <code>MessagePort</code> router (<code>https://llmchannel.dev/router.js</code>) that lets a user connect their own model provider without exposing API keys to the page.</dd>
+
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortController" target="_blank" rel="noopener noreferrer">AbortController &#8599;</a></dt>
+          <dd>Standard browser cancellation signal used to halt in-flight <code>/api/pull-goal-node</code> NDJSON streams or superseded extractions on demand.</dd>
+        </dl>
       </details>
     </section>
 
     <section id="developer-code" class="dev-blueprint" aria-label="How this lab is set up in code">
       <div class="blueprint-header">
         <span class="blueprint-eyebrow">How This Is Set Up</span>
-        <h2>Constraint Solver Schema &amp; Pull Contract</h2>
+        <h2>Travel Action Matcher, Constraint Solver &amp; Pull Contract</h2>
         <p class="blueprint-intro">
-          Both tabs share one pure ESM solver (<code>public/lib/goal-solver.js</code>) across browser UI, Cloudflare Worker endpoints (<code>src/worker.ts</code>), and Node tests. Below is the exact contrast between eager forward-push pipelines and the backward-chaining frontier solver running above.
+          Meridian Travel pairs a fast pure ESM travel parser/reconciler (<code>public/lib/travel-engine.js</code>) with the
+          shared backward-chaining solver (<code>public/lib/goal-solver.js</code>) running identically across browser UI,
+          Cloudflare Worker endpoints (<code>src/worker.ts</code>), and Node tests.
         </p>
         <div class="blueprint-files" aria-label="Implementation source files">
           <span class="blueprint-files-label">Source files:</span>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/lib/travel-engine.js" target="_blank" rel="noopener noreferrer">public/lib/travel-engine.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/lib/goal-solver.js" target="_blank" rel="noopener noreferrer">public/lib/goal-solver.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-goal-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
@@ -320,125 +577,56 @@
 
       <div class="blueprint-compare">
         <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-today">Forward-push chain (the friction)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Rigid multi-page wizard or blind downstream prompt push
-renderWizardSteps(["origin", "destination", "dates", "budget", "pace", "visa"]);
+          <span class="blueprint-col-label blueprint-label-today">Static booking wizard (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Rigid multi-step wizard asks for facts already stated in prose
+renderWizardSteps(["origin", "destination", "month", "budget", "stops", "cabin"]);
 
-intakeEl.addEventListener("input", async (e) =&gt; {
-  // Pushes entire prompt pipeline on every wording edit
-  const flights = await runPrompt("flightEstimate", e.target.value);
-  const hotels = await runPrompt("hotelEstimate", e.target.value);
-  // Runs visa step even for domestic trips or incomplete branches
-  const visa = await runPrompt("visaChecklist", flights, hotels);
+searchInput.addEventListener("input", async (e) =&gt; {
+  // Re-runs the full prompt pipeline and clobbers manual filter edits
+  const fullState = await runModel("parseAll", e.target.value);
+  overwriteAllFilters(fullState);
 });</code></pre>
         </div>
         <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-future">Backward-chaining goal frontier</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Declarative goal schema + backward-chaining minimal frontier
-const extraction = extractFactsFromText("book-trip", intakeText, prevFacts);
-const frontier = solveGoalFrontier(
-  "book-trip",
-  extraction.canonicalFacts,
-  cache,
-  extraction.diff.changedKeys, // [] on paraphrase -&gt; early cutoff
-);
+          <span class="blueprint-col-label blueprint-label-future">Backward-chaining travel frontier</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Canonical extraction + provenance pinning + cache reuse (&lt;10 ms)
+const parsed = parseTravelUtterance(inputText, state.intent);
+const next = reconcileTravelState(state, parsed, inputText, "Instant Local", ms);
+// next.reusedFromCache -&gt; ["origin", "month", "maxBudget", "directOnly"]
+// next.missingFieldIds -&gt; ["cabinClass", "returnFlexibility"]
 
-// Render DOM inputs strictly for frontier.missingLeaves
-renderFrontierForm(formEl, countEl, "book-trip", frontier);
-// Pull each ready branch independently via /api/pull-goal-node
-for (const nodeId of frontier.readyToPull) {
-  await pullSingleDerivedNode("book-trip", nodeId, controller.signal);
-}</code></pre>
+// Compile live WebMCP schema strictly for missing fields:
+const webmcpTool = compileTravelWebMcpSchema(next);</code></pre>
         </div>
       </div>
 
-      <details class="blueprint-details blueprint-setup" open>
-        <summary>Complete Page Setup: Goal Schema, Frontier Form &amp; Worker Prerequisite Gate</summary>
-        <p class="blueprint-setup-note">Exact mount targets in <code>public/index.html</code>, the <code>GOAL_PACKS['book-trip']</code> schema from <code>public/lib/goal-solver.js</code>, and Worker prerequisite validation in <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
-        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
-&lt;textarea id="complex-intake"&gt;&lt;/textarea&gt;
-&lt;button type="button" id="complex-extract-btn"&gt;Extract Known Facts&lt;/button&gt;
-&lt;form class="frontier-form" id="complex-frontier-form"&gt;&lt;/form&gt;
-&lt;div class="facts-grid" id="complex-facts-grid"&gt;&lt;/div&gt;
-&lt;div class="dag-board" id="complex-dag-container"&gt;&lt;/div&gt;
-&lt;div class="artifacts-grid" id="complex-artifacts-grid"&gt;&lt;/div&gt;
-
-// 2. GOAL_PACKS['book-trip'] Schema (verbatim from public/lib/goal-solver.js)
-export const GOAL_PACKS = {
-  'book-trip': {
-    id: 'book-trip',
-    title: 'Book a Trip',
-    nodes: [
-      { id: 'origin', label: 'Origin City', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'city' },
-      { id: 'destination', label: 'Destination City', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'city' },
-      { id: 'dates', label: 'Dates &amp; Duration', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'dates' },
-      { id: 'budget', label: 'Total Budget', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'currency' },
-      { id: 'pace', label: 'Daily Pace', kind: 'leaf', column: 0, inputType: 'select', normalizer: 'enum', options: ['relaxed', 'balanced', 'packed'] },
-      { id: 'international', label: 'International Travel', kind: 'leaf', column: 0, inputType: 'boolean', normalizer: 'boolean' },
-      {
-        id: 'passportExpiry', label: 'Passport Expiry Date', kind: 'leaf', column: 1, inputType: 'text', normalizer: 'text',
-        when: { factKey: 'international', equals: true, description: 'international === true', fn: (facts) =&gt; facts.international === true },
-      },
-      { id: 'flightEstimate', label: 'Flight Estimate', kind: 'derived', column: 1, deps: ['origin', 'destination', 'dates'], artifactTitle: '1. Flight Route &amp; Fare Band', artifactOrder: 1 },
-      {
-        id: 'visaCheck', label: 'Visa &amp; Entry Check', kind: 'derived', column: 2, deps: ['origin', 'destination', 'international', 'passportExpiry'],
-        artifactTitle: '2. Passport &amp; Entry Compliance', artifactOrder: 2,
-        when: { factKey: 'international', equals: true, description: 'international === true', fn: (facts) =&gt; facts.international === true },
-      },
-      { id: 'itinerary', label: 'Final Trip Itinerary', kind: 'derived', column: 3, deps: ['flightEstimate', 'budget', 'pace', 'international', 'visaCheck'], artifactTitle: '3. Day-by-Day Trip Itinerary', artifactOrder: 3 },
-    ],
-  },
-};
-
-// 3. Page Bootstrap &amp; Worker Prerequisite Gate (public/app.js + src/worker.ts)
-const res = await fetch('/api/extract-facts', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ packId, text, prevFacts, cache: state.cache }),
-});
-const solved = solveGoalFrontier(packId, state.facts, state.cache, changedKeys);
-renderFrontierForm(dom.complexFrontierForm, dom.complexFrontierCount, packId, solved);
-// Derived nodes stream only after all activeDeps resolve:
-const pullRes = await fetch('/api/pull-goal-node', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ packId, nodeId, facts: state.facts, cache: state.cache }),
-});
-// src/worker.ts rejects incomplete branches with HTTP 422 before opening NDJSON stream:
-if (nodeState.blockedBy.length &gt; 0) {
-  return jsonResponse({ error: `Derived node "${nodeId}" is blocked by unsatisfied prerequisites.`, blockedBy: nodeState.blockedBy }, 422);
-}</code></pre>
-      </details>
-
-      <details class="blueprint-details">
-        <summary>Canonical Fact Diff &amp; Salsa Early Cutoff Contract</summary>
+      <details class="blueprint-details blueprint-setup">
+        <summary>Complete Solver Contract: Goal Pack Schema &amp; Worker Prerequisite Gate</summary>
+        <p class="blueprint-setup-note">Core pure ESM solver in <code>public/lib/goal-solver.js</code> and HTTP <code>422</code> prerequisite gate in <code>src/worker.ts</code>.</p>
         <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/lib/goal-solver.js — Canonical diff &amp; conditional predicate pruning
 export function canonicalFactDiff(packId, prevFacts = {}, nextFacts = {}) {
   // Compares canonicalPrev[node.id] !== canonicalNext[node.id] per leaf
   return { canonicalPrev, canonicalNext, changedKeys, unchangedKeys, earlyCutoff: changedKeys.length === 0 };
 }
-const isActive = !node.when || node.when.fn(canonicalFacts);
-if (entry &amp;&amp; entry.inputSignature !== signatures.get(node.id)) dirtySeeds.add(node.id);
 
-// src/worker.ts — /api/extract-facts &amp; /api/pull-goal-node prerequisite gate
-if (url.pathname === '/api/extract-facts') {
-  const extraction = extractFactsFromText(packId, text, prevFacts);
-  const frontier = solveGoalFrontier(packId, extraction.canonicalFacts, cache, extraction.diff.changedKeys);
-  return jsonResponse({ canonicalFacts: extraction.canonicalFacts, diff: extraction.diff, frontierSummary });
+// src/worker.ts — rejects incomplete derived branches with HTTP 422 before streaming NDJSON
+if (nodeState.blockedBy.length &gt; 0) {
+  return jsonResponse({ error: `Derived node "${nodeId}" is blocked by unsatisfied prerequisites.`, blockedBy: nodeState.blockedBy }, 422);
 }</code></pre>
       </details>
 
       <div class="blueprint-shifts">
         <div class="blueprint-shift-card">
           <span class="blueprint-shift-label">What disappears</span>
-          <p>Fixed-order wizard pages asking redundant questions, imperative form show/hide conditionals, and full-pipeline invalidation when prose phrasing changes.</p>
+          <p>Fixed-order booking wizard pages asking redundant questions, silent overwrites of manual filter adjustments, and full-pipeline invalidation on follow-up edits.</p>
         </div>
         <div class="blueprint-shift-card">
           <span class="blueprint-shift-label">What becomes explicit</span>
-          <p>Typed leaf normalizers, <code>canonicalFactDiff()</code> equality checks, <code>node.when</code> conditional predicates, transitive <code>inputSignature</code> dirtying, and independent <code>readyToPull</code> branch unlocking.</p>
+          <p>Canonical filter normalization, human-pinned chip provenance, <code>Kept from cache</code> diffs, conditional sub-goals (surfboard / child age), and guarded action confirmations.</p>
         </div>
         <div class="blueprint-shift-card">
           <span class="blueprint-shift-label">Platform gaps remaining</span>
-          <p>HTML forms and Constraint Validation do not express goal dependency graphs, backward-chaining missing-leaf frontiers, or schema-normalized memo tables; client and Worker code must maintain the DAG solver and extraction validator.</p>
+          <p>HTML forms and Constraint Validation do not express goal dependency graphs, provenance-pinned filter chips, or live missing-field WebMCP tool schemas; client code coordinates the solver and UI.</p>
         </div>
       </div>
     </section>
@@ -447,7 +635,7 @@ if (url.pathname === '/api/extract-facts') {
       <div class="panel-header">
         <div>
           <h2 class="panel-title">Runtime Architecture: Pull Frontier &amp; Early Cutoff</h2>
-          <p class="panel-subtitle">Flow from declarative goal schema through canonical diff, conditional sub-goal pruning, and NDJSON node synthesis.</p>
+          <p class="panel-subtitle">Flow from freeform text or voice through canonical diffing, provenance pinning, conditional pruning, and live UI + WebMCP rendering.</p>
         </div>
       </div>
 
@@ -455,19 +643,19 @@ if (url.pathname === '/api/extract-facts') {
         <article class="concept-card">
           <h3>1. Canonical Normalization</h3>
           <p>
-            Extracts and normalizes leaf facts (cities, ISO dates, currency totals, booleans) into stable canonical values before diffing against cached revisions.
+            Normalizes freeform prose and voice transcripts (airport codes, months, GBP budgets, PNR locators, sports gear) into stable canonical values before diffing.
           </p>
         </article>
         <article class="concept-card">
           <h3>2. Minimal Frontier Form</h3>
           <p>
-            Walks backward from the target goal DAG, prunes inactive conditional sub-goals, and emits HTML inputs strictly for active unsatisfied leaves.
+            Walks backward from the matched goal or action schema, prunes inactive conditional fields, and renders controls strictly for missing required inputs.
           </p>
         </article>
         <article class="concept-card">
-          <h3>3. Selective Invalidation</h3>
+          <h3>3. Selective Cache &amp; Pin Guard</h3>
           <p>
-            Recomputes input signatures only along transitive downstream edges, preserving sibling memo caches and streaming ready branches independently over NDJSON.
+            Preserves unchanged filters from cache on follow-up edits, pins manual DOM edits against conflicting extraction, and gates destructive actions behind explicit confirmation.
           </p>
         </article>
       </div>
@@ -475,17 +663,17 @@ if (url.pathname === '/api/extract-facts') {
       <figure class="diagram-card" aria-labelledby="arch-diagram-title">
         <div class="arch-head">
           <span class="arch-kicker">Architecture</span>
-          <span id="arch-diagram-title" class="arch-heading">Backward-chaining goal resolution &amp; early-cutoff pipeline</span>
+          <span id="arch-diagram-title" class="arch-heading">Backward-chaining travel intent &amp; early-cutoff pipeline</span>
         </div>
 
         <div class="arch-origin-zone">
-          <div class="arch-zone-label">Shared Pure ESM Solver (<code>public/lib/goal-solver.js</code>) &middot; Browser UI &amp; Edge Worker</div>
+          <div class="arch-zone-label">Shared Pure ESM Engine (<code>travel-engine.js</code> + <code>goal-solver.js</code>) &middot; Browser UI &amp; Edge Worker</div>
           <div class="arch-flow">
-            <section class="arch-node arch-node-schema" aria-label="Stage 1: Goal Schema">
+            <section class="arch-node arch-node-schema" aria-label="Stage 1: Text or Voice Input">
               <span class="arch-node-tag">Stage 1</span>
-              <h3 class="arch-node-title">Goal Schema</h3>
-              <code class="arch-code-pill">GOAL_PACKS[packId]</code>
-              <p class="arch-note-muted">Leaf inputs, conditional predicates, and acyclic prerequisite DAG verified by cycle guard.</p>
+              <h3 class="arch-node-title">Text / Voice Input</h3>
+              <code class="arch-code-pill">parseTravelUtterance()</code>
+              <p class="arch-note-muted">Instant local parser (&lt;10 ms) or optional Built-in AI / Port Authority / Ollama.</p>
             </section>
 
             <div class="arch-connector" aria-hidden="true">
@@ -495,11 +683,11 @@ if (url.pathname === '/api/extract-facts') {
               </svg>
             </div>
 
-            <section class="arch-node arch-node-accent" aria-label="Stage 2: Known Facts Diff">
+            <section class="arch-node arch-node-accent" aria-label="Stage 2: Provenance and Cache Diff">
               <span class="arch-node-tag">Stage 2</span>
-              <h3 class="arch-node-title">Known Facts Diff</h3>
-              <code class="arch-code-pill">canonicalFactDiff()</code>
-              <p class="arch-note-muted">Canonical normalization, extracted vs. human provenance pinning, and Salsa equality check.</p>
+              <h3 class="arch-node-title">Pin &amp; Cache Diff</h3>
+              <code class="arch-code-pill">reconcileTravelState()</code>
+              <p class="arch-note-muted">Preserves human-pinned chips and marks unchanged canonical facts as cached.</p>
             </section>
 
             <div class="arch-connector" aria-hidden="true">
@@ -512,8 +700,8 @@ if (url.pathname === '/api/extract-facts') {
             <section class="arch-node" aria-label="Stage 3: Missing Frontier">
               <span class="arch-node-tag">Stage 3</span>
               <h3 class="arch-node-title">Missing Frontier</h3>
-              <code class="arch-code-pill">frontier.missingLeaves</code>
-              <p class="arch-note-muted">Minimal DOM form and live WebMCP JSON Schema generated strictly for active unsatisfied leaves.</p>
+              <code class="arch-code-pill">solveTravelMissingFields()</code>
+              <p class="arch-note-muted">Compact &ldquo;Still needed&rdquo; micro-form and live WebMCP schema for missing fields only.</p>
             </section>
 
             <div class="arch-connector" aria-hidden="true">
@@ -526,22 +714,22 @@ if (url.pathname === '/api/extract-facts') {
             <section class="arch-node" aria-label="Stage 4: Conditional Rules">
               <span class="arch-node-tag">Stage 4</span>
               <h3 class="arch-node-title">Conditional Rules</h3>
-              <code class="arch-code-pill">node.when.fn(facts)</code>
-              <p class="arch-note-muted">Predicates attach or prune conditional sub-goals and evict deactivated cache entries.</p>
+              <code class="arch-code-pill">field.when(facts)</code>
+              <p class="arch-note-muted">Predicates attach child age, sports baggage, or compliance sub-goals dynamically.</p>
             </section>
 
             <div class="arch-connector" aria-hidden="true">
-              <span class="arch-edge-label">Pull</span>
+              <span class="arch-edge-label">Render</span>
               <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
                 <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </div>
 
-            <section class="arch-node arch-node-allow" aria-label="Stage 5: Pull and Unlock">
-              <span class="arch-status arch-status-allow">HTTP 200 / 422</span>
-              <h3 class="arch-node-title">Pull &amp; Unlock</h3>
-              <code class="arch-code-pill arch-code-allow">POST /api/pull-goal-node</code>
-              <p class="arch-note-muted">Transitive signature invalidation and abort-aware NDJSON branch streams.</p>
+            <section class="arch-node arch-node-allow" aria-label="Stage 5: Cards and Guarded Actions">
+              <span class="arch-status arch-status-allow">Guarded UI</span>
+              <h3 class="arch-node-title">Cards &amp; Actions</h3>
+              <code class="arch-code-pill arch-code-allow">Flights / Packages / Actions</code>
+              <p class="arch-note-muted">Live filtered results and explicit-confirmation action cards; never auto-submits refunds.</p>
             </section>
           </div>
         </div>
@@ -552,12 +740,12 @@ if (url.pathname === '/api/extract-facts') {
             <span class="arch-cutoff-badge">0 Invalidations</span>
           </div>
           <p class="arch-worker-desc">
-            When paraphrased prose normalizes to identical canonical leaf values in Stage 2, the solver short-circuits directly to Stage 5 and reuses every cached derived memo without network pulls.
+            When paraphrased prose or follow-up wording leaves canonical values identical, unaffected filter pills and derived artifacts stay cached with zero redundant synthesis.
           </p>
         </section>
 
         <figcaption>
-          Declarative backward-chaining pipeline shared identically across browser UI, Cloudflare Worker prerequisite gates, and Node tests.
+          Declarative backward-chaining architecture shared identically across the Meridian Travel UI, Cloudflare Worker endpoints, and Node tests.
         </figcaption>
       </figure>
 
@@ -565,44 +753,21 @@ if (url.pathname === '/api/extract-facts') {
         <div class="limits-col">
           <h3>Where This Model Scales</h3>
           <ul>
-            <li>Multi-deliverable workflows with disjoint prerequisite subtrees where one finished branch can stream and render before unrelated user inputs arrive.</li>
-            <li>High-latency derived synthesis calls guarded by canonical input normalization so paraphrased re-extractions hit Salsa early cutoff with zero recomputation.</li>
-            <li>Conditional compliance or jurisdiction sub-goals that add or prune form inputs deterministically from explicit boolean/enum predicates.</li>
+            <li>High-frequency consumer booking and support flows where visitors already state 4&ndash;7 parameters in one sentence or voice utterance.</li>
+            <li>Iterative conversational refinement (&ldquo;Actually make it Barcelona...&rdquo;) where keeping unchanged constraints cached eliminates re-entry and re-computation.</li>
+            <li>Mixed human + agent workflows where a page renders minimal HTML controls for people and an identical missing-field WebMCP tool schema for browser agents.</li>
           </ul>
         </div>
         <div class="limits-col">
           <h3>Where This Model Breaks</h3>
           <ul>
-            <li>Cyclic goal dependencies where computing node A requires an output from node B while node B requires user confirmation derived from A.</li>
-            <li>Dense coupling where every output section depends on every leaf input, collapsing selective invalidation back into full-graph recomputation.</li>
-            <li>Silent extraction misclassifications where noisy natural-language parsing marks a wrong canonical fact as satisfied and suppresses the clarifying form field.</li>
+            <li>Cyclic goal dependencies where computing node A requires an output from node B while node B requires confirmation derived from A.</li>
+            <li>Silent extraction errors if human DOM overrides are not provenance-pinned and conflict-guarded against re-parsing.</li>
+            <li>High-stakes destructive actions (cancellations, payments, refunds) if freeform intent matching auto-executes without an explicit human confirmation gate.</li>
           </ul>
         </div>
       </div>
     </section>
-
-    <details class="glossary-panel">
-      <summary>Key terms &amp; further reading</summary>
-      <dl class="glossary-list">
-        <dt><a href="https://en.wikipedia.org/wiki/Backward_chaining" target="_blank" rel="noopener noreferrer">Backward Chaining &#8599;</a></dt>
-        <dd>Starting from a required final deliverable and working backward through its prerequisites to find only the missing inputs needed next.</dd>
-
-        <dt><a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener noreferrer">Salsa Early-Cutoff Memoization &#8599;</a></dt>
-        <dd>Comparing normalized canonical facts before propagating updates so differently worded prose with the same facts triggers zero downstream re-runs.</dd>
-
-        <dt><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP (navigator.modelContext) &#8599;</a></dt>
-        <dd>Web API proposal for exposing page-scoped JSON Schema tools to browser agents; here the tool parameters track only the currently missing leaf fields.</dd>
-
-        <dt><a href="https://en.wikipedia.org/wiki/Data_lineage" target="_blank" rel="noopener noreferrer">Fact Provenance Pinning &#8599;</a></dt>
-        <dd>Recording whether each fact came from automated text extraction or direct human entry so noisy re-parsing flags a conflict instead of overwriting human edits.</dd>
-
-        <dt><a href="https://en.wikipedia.org/wiki/Directed_acyclic_graph" target="_blank" rel="noopener noreferrer">Conditional Sub-Goal DAG &#8599;</a></dt>
-        <dd>An acyclic dependency graph with boolean predicates (like <code>international === true</code>) that attach or remove extra required fields automatically.</dd>
-
-        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortController" target="_blank" rel="noopener noreferrer">AbortController &#8599;</a></dt>
-        <dd>Standard browser cancellation signal used to halt in-flight <code>/api/pull-goal-node</code> NDJSON synthesis streams on demand.</dd>
-      </dl>
-    </details>
   </main>
 </body>
 </html>

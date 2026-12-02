@@ -9,11 +9,12 @@ import type { CacheEntry, FactSource } from '../public/lib/goal-solver.d.ts';
 
 const DOCUMENT_CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' https://llmchannel.dev",
   "style-src 'self' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
-  "connect-src 'self'",
+  "frame-src 'self' https://llmchannel.dev",
+  "connect-src 'self' http://localhost:11434 http://127.0.0.1:11434",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -29,7 +30,7 @@ function withDocumentSecurityHeaders(baseHeaders: Headers): Headers {
   headers.set('Content-Security-Policy', DOCUMENT_CSP);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+  headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
   headers.set('Cache-Control', 'no-cache');
   headers.delete('X-Frame-Options');
   return headers;
@@ -370,7 +371,7 @@ export default {
       const headers = new Headers(staticResponse.headers);
       headers.set('X-Content-Type-Options', 'nosniff');
       headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-      headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+      headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
       headers.delete('X-Frame-Options');
       if (isNoCacheStaticAsset(url.pathname)) {
         headers.set('Cache-Control', 'no-cache');

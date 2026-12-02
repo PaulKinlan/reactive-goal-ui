@@ -240,11 +240,15 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
       const res = await worker.fetch(new Request(`https://example.workers.dev${docPath}`), mockEnv);
       assert.equal(res.status, 200);
       const csp = res.headers.get('Content-Security-Policy') ?? '';
-      assert.match(csp, /script-src 'self'/);
+      assert.match(csp, /script-src 'self' https:\/\/llmchannel\.dev/);
+      assert.match(csp, /frame-src 'self' https:\/\/llmchannel\.dev/);
+      assert.match(csp, /connect-src 'self' http:\/\/localhost:11434 http:\/\/127\.0\.0\.1:11434/);
+      assert.equal(csp.includes("'unsafe-inline'"), false);
       assert.match(
         csp,
         /frame-ancestors 'self' https:\/\/aifoc\.us https:\/\/\*\.aifoc\.us http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/,
       );
+      assert.equal(res.headers.get('Permissions-Policy'), 'camera=(), geolocation=(), microphone=(self)');
       assert.equal(res.headers.get('X-Frame-Options'), null);
       assert.equal(res.headers.get('Cache-Control'), 'no-cache');
     }
@@ -253,6 +257,8 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
       '/styles.css',
       '/app.js',
       '/lib/goal-solver.js',
+      '/lib/travel-engine.js',
+      '/lib/travel-ui.js',
       '/lib/syntax-highlight.js',
     ]) {
       const res = await worker.fetch(new Request(`https://example.workers.dev${assetPath}`), mockEnv);
@@ -260,7 +266,7 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
       assert.equal(res.headers.get('Cache-Control'), 'no-cache');
       assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
       assert.equal(res.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
-      assert.equal(res.headers.get('Permissions-Policy'), 'camera=(), geolocation=(), microphone=()');
+      assert.equal(res.headers.get('Permissions-Policy'), 'camera=(), geolocation=(), microphone=(self)');
       assert.equal(res.headers.get('X-Frame-Options'), null);
     }
   });
@@ -378,33 +384,48 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
 });
 
 describe('7. Security, no-HTML-sink, responsive diagram & link hygiene', () => {
-  it('keeps all public assets free of unsafe HTML/script sinks, inline handlers, and SVG text nodes', async () => {
+  it('keeps all public assets free of unsafe HTML/script sinks, inline handlers, SVG text nodes, and anthropomorphism', async () => {
     const publicFiles = [
       'public/index.html',
       'public/app.js',
       'public/lib/goal-solver.js',
+      'public/lib/travel-engine.js',
+      'public/lib/travel-ui.js',
       'public/lib/syntax-highlight.js',
+      'src/worker.ts',
     ];
     const sinkRe = /\b(innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|srcdoc|createContextualFragment|document\.write|eval)\b|\bnew\s+Function\b/;
+    const bannedTermsRe = /\b(thinks|believes|knows|understands|wants|learns|remembers)\b/i;
+
     for (const rel of publicFiles) {
       const content = await fs.readFile(path.join(rootDir, rel), 'utf8');
       assert.equal(sinkRe.test(content), false, `${rel} must not contain unsafe HTML/script sinks`);
+      assert.equal(bannedTermsRe.test(content), false, `${rel} must not contain anthropomorphizing terms`);
       if (rel.endsWith('.html')) {
         assert.equal(/\sstyle="/i.test(content), false, 'index.html must not contain inline style');
         assert.equal(/<style[\s>]/i.test(content), false, 'index.html must not contain <style>');
         assert.equal(/\son[a-z]+\s*=/i.test(content), false, 'index.html must not contain inline on* handlers');
         assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(content), false, 'index.html must not contain inline <script>');
         assert.equal(/<svg[\s\S]*?<text[\s>]/i.test(content), false, 'index.html must not render <text> inside <svg>');
+        assert.match(content, /<section[^>]*id="live-demo"[\s\S]*?<details class="glossary-panel">/);
         const blankLinks = content.match(/<a\b[^>]*target="_blank"[^>]*>/gi) ?? [];
         assert.ok(blankLinks.length > 0);
         for (const tag of blankLinks) {
           assert.match(tag, /\brel="noopener noreferrer"/i, `External link must include rel="noopener noreferrer": ${tag}`);
         }
       }
-      if (rel === 'public/app.js') {
-        assert.equal(/createElementNS\([^)]*['"]text['"]/i.test(content), false, 'app.js must not create SVG <text> nodes');
+      if (rel === 'public/app.js' || rel === 'public/lib/travel-ui.js') {
+        assert.equal(/createElementNS\([^)]*['"]text['"]/i.test(content), false, `${rel} must not create SVG <text> nodes`);
       }
     }
+
+    const css = await fs.readFile(path.join(rootDir, 'public/styles.css'), 'utf8');
+    assert.equal(/overflow-wrap:\s*anywhere/i.test(css), false, 'styles.css must not use overflow-wrap: anywhere');
+    assert.equal(/word-break:\s*break-all/i.test(css), false, 'styles.css must not use word-break: break-all');
+    assert.match(css, /th\s*\{\s*white-space:\s*nowrap;\s*\}/);
+    assert.match(css, /\.table-wrap\s*\{/);
+    assert.match(css, /@container arch-diagram \(min-width: 960px\)/);
+    assert.match(css, /#1c1a17/i);
   });
 });
 

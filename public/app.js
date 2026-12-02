@@ -13,6 +13,7 @@ import {
   synthesizeDerivedArtifact,
 } from './lib/goal-solver.js';
 import { highlightElement, tokenizeCode } from './lib/syntax-highlight.js';
+import { initMeridianTravel } from './lib/travel-ui.js';
 
 /**
  * @typedef {import('./lib/goal-solver.d.ts').CacheEntry} CacheEntry
@@ -1841,17 +1842,23 @@ async function init() {
     if (
       codeBlock.id !== 'wire-trace-log' &&
       codeBlock.id !== 'schema-memo-view' &&
-      codeBlock.id !== 'webmcp-schema-view'
+      codeBlock.id !== 'webmcp-schema-view' &&
+      codeBlock.id !== 'travel-webmcp-view'
     ) {
       highlightElement(codeBlock);
     }
   }
   wireEvents();
+  initMeridianTravel({
+    appendTrace,
+    getLanguageModelApi,
+    getModelContextApi,
+  });
   await detectBuiltInAi();
   appendTrace(
     'INIT',
-    'Initialized reactive-goal-ui solver with 3 schemas (book-trip [10], sev1-postmortem [14], feature-launch [13]).',
-    { defaultPack: 'book-trip', initialMissingLeaves: ['pace', 'international'] },
+    'Initialized Meridian Travel + reactive-goal-ui solver (book-trip [10], sev1-postmortem [14], feature-launch [13]).',
+    { travelDefault: 'lisbon-weekend', solverDefaultPack: 'book-trip', initialMissingLeaves: ['pace', 'international'] },
     'ok',
   );
   renderAll();
