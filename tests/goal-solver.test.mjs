@@ -6,9 +6,15 @@ import { fileURLToPath } from 'node:url';
 
 import {
   GOAL_PACKS,
+  GoalCycleError,
+  buildParaphraseForCurrentFacts,
   canonicalFactDiff,
   commitFactsToCache,
+  compileFrontierWebMcpSchema,
+  computeNodeInputSignature,
+  detectGoalCycles,
   extractFactsFromText,
+  mergeExtractedFactsWithProvenance,
   solveGoalFrontier,
   synthesizeDerivedArtifact,
 } from '../public/lib/goal-solver.js';
@@ -253,7 +259,27 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
       assert.equal(res.status, 200);
       assert.equal(res.headers.get('Cache-Control'), 'no-cache');
       assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+      assert.equal(res.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+      assert.equal(res.headers.get('Permissions-Policy'), 'camera=(), geolocation=(), microphone=()');
+      assert.equal(res.headers.get('X-Frame-Options'), null);
     }
+  });
+
+  it('GET /api/health returns service status with Cache-Control: no-store and rejects POST', async () => {
+    const res = await worker.fetch(new Request('https://example.workers.dev/api/health'), mockEnv);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('Cache-Control'), 'no-store');
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(json.service, 'reactive-goal-ui');
+    assert.deepEqual(json.packs, ['book-trip', 'sev1-postmortem', 'feature-launch']);
+    assert.equal(typeof json.timestamp, 'string');
+
+    const postRes = await worker.fetch(
+      new Request('https://example.workers.dev/api/health', { method: 'POST' }),
+      mockEnv,
+    );
+    assert.equal(postRes.status, 405);
   });
 
   it('POST /api/extract-facts returns canonical JSON and diff metadata', async () => {
@@ -351,8 +377,8 @@ describe('6. Worker HTTP endpoints & abort-aware NDJSON stream', () => {
   });
 });
 
-describe('7. Security & no-HTML-sink hygiene', () => {
-  it('keeps all public assets free of unsafe HTML/script sinks and inline handlers', async () => {
+describe('7. Security, no-HTML-sink, responsive diagram & link hygiene', () => {
+  it('keeps all public assets free of unsafe HTML/script sinks, inline handlers, and SVG text nodes', async () => {
     const publicFiles = [
       'public/index.html',
       'public/app.js',
@@ -368,7 +394,241 @@ describe('7. Security & no-HTML-sink hygiene', () => {
         assert.equal(/<style[\s>]/i.test(content), false, 'index.html must not contain <style>');
         assert.equal(/\son[a-z]+\s*=/i.test(content), false, 'index.html must not contain inline on* handlers');
         assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(content), false, 'index.html must not contain inline <script>');
+        assert.equal(/<svg[\s\S]*?<text[\s>]/i.test(content), false, 'index.html must not render <text> inside <svg>');
+        const blankLinks = content.match(/<a\b[^>]*target="_blank"[^>]*>/gi) ?? [];
+        assert.ok(blankLinks.length > 0);
+        for (const tag of blankLinks) {
+          assert.match(tag, /\brel="noopener noreferrer"/i, `External link must include rel="noopener noreferrer": ${tag}`);
+        }
+      }
+      if (rel === 'public/app.js') {
+        assert.equal(/createElementNS\([^)]*['"]text['"]/i.test(content), false, 'app.js must not create SVG <text> nodes');
       }
     }
+  });
+});
+
+describe('8. Provenance tracking, deleted-fact clearing & noisy-extraction conflict guard', () => {
+  it('clears previously extracted facts when deleted from intake prose and restores them to missingLeaves', () => {
+    const first = extractFactsFromText(
+      'book-trip',
+      'Fly from London to Tokyo on Nov 12 for 5 days, budget £2500',
+      {},
+      {},
+    );
+    assert.equal(first.canonicalFacts.budget, 'GBP 2500');
+    assert.equal(first.factSources.budget, 'extracted');
+
+    const second = extractFactsFromText(
+      'book-trip',
+      'Fly from London to Tokyo on Nov 12 for 5 days',
+      first.canonicalFacts,
+      first.factSources,
+    );
+    assert.equal(Object.hasOwn(second.canonicalFacts, 'budget'), false);
+    assert.deepEqual(second.clearedKeys, ['budget']);
+    assert.deepEqual(second.diff.removedKeys, ['budget']);
+    assert.ok(second.diff.changedKeys.includes('budget'));
+
+    const frontier = solveGoalFrontier('book-trip', second.canonicalFacts, {}, second.diff.changedKeys);
+    assert.ok(frontier.missingLeaves.includes('budget'));
+  });
+
+  it('preserves human-entered facts and flags provenance conflicts without overwriting on noisy extraction', () => {
+    const prevFacts = {
+      origin: 'London',
+      destination: 'Tokyo',
+      dates: '2026-11-12 (5 nights)',
+      budget: 'GBP 2500',
+      pace: 'balanced',
+    };
+    const prevSources = {
+      origin: 'extracted',
+      destination: 'human',
+      dates: 'extracted',
+      budget: 'extracted',
+      pace: 'human',
+    };
+
+    const noisy = mergeExtractedFactsWithProvenance(
+      'book-trip',
+      prevFacts,
+      { origin: 'London', destination: 'Kyoto', dates: '2026-11-12 (5 nights)', budget: 'GBP 2500' },
+      prevSources,
+    );
+
+    assert.equal(noisy.canonicalFacts.destination, 'Tokyo');
+    assert.equal(noisy.canonicalFacts.pace, 'balanced');
+    assert.equal(noisy.factSources.destination, 'human');
+    assert.equal(noisy.factSources.pace, 'human');
+    assert.equal(noisy.conflicts.length, 1);
+    assert.deepEqual(noisy.conflicts[0], {
+      key: 'destination',
+      humanValue: 'Tokyo',
+      extractedValue: 'Kyoto',
+      resolution: 'preserved-human',
+    });
+    assert.equal(noisy.diff.earlyCutoff, true);
+    assert.deepEqual(noisy.diff.changedKeys, []);
+  });
+
+  it('handles expanded natural phrasings and city aliases cleanly', () => {
+    const flying = extractFactsFromText(
+      'book-trip',
+      "I'm flying London to Osaka on Dec 3 for 3 days, budget $3200",
+      {},
+      {},
+    );
+    assert.equal(flying.canonicalFacts.origin, 'London');
+    assert.equal(flying.canonicalFacts.destination, 'Osaka');
+    assert.equal(flying.canonicalFacts.dates, '2026-12-03 (3 nights)');
+    assert.equal(flying.canonicalFacts.budget, 'USD 3200');
+
+    const stay = extractFactsFromText('book-trip', '3 nights in Osaka with 1200 EUR', {}, {});
+    assert.equal(stay.canonicalFacts.destination, 'Osaka');
+    assert.equal(stay.canonicalFacts.dates, '3 nights');
+    assert.equal(stay.canonicalFacts.budget, 'EUR 1200');
+  });
+});
+
+describe('9. Dynamic paraphrase early cutoff across all 3 goal packs after edits', () => {
+  it('yields 0 invalidations after editing dates, destination, and budget in book-trip', () => {
+    const editedFacts = {
+      origin: 'Edinburgh',
+      destination: 'Osaka',
+      dates: '2026-12-03 (7 nights)',
+      budget: 'USD 3200',
+      pace: 'relaxed',
+      international: true,
+      passportExpiry: '2030-05-01',
+    };
+    const sources = Object.fromEntries(Object.keys(editedFacts).map((k) => [k, 'extracted']));
+    const cache = buildFullCache('book-trip', editedFacts, 2);
+
+    const paraphrase = buildParaphraseForCurrentFacts('book-trip', editedFacts);
+    const reextracted = extractFactsFromText('book-trip', paraphrase, editedFacts, sources);
+
+    assert.equal(reextracted.diff.earlyCutoff, true);
+    assert.deepEqual(reextracted.diff.changedKeys, []);
+    const frontier = solveGoalFrontier('book-trip', reextracted.canonicalFacts, cache, reextracted.diff.changedKeys);
+    assert.deepEqual(frontier.invalidated, []);
+    assert.equal(frontier.reusedCached.length, 10);
+  });
+
+  it('yields 0 invalidations after editing facts in sev1-postmortem and feature-launch', () => {
+    const editedSev1 = {
+      incidentId: 'INC-2026-0991',
+      affectedService: 'billing-edge-proxy',
+      impactSummary: '0.8% HTTP 503 rate in US-East for 12m',
+      detectionDelayMins: '9 mins',
+      rootCauseCategory: 'config-drift',
+      mitigationAction: 'Drained US-East canary pool',
+      customerDataExposed: true,
+      dpaNotification: '72h-clock-started',
+      securitySignoff: 'SecOps Lead C. Patel',
+    };
+    const sev1Sources = Object.fromEntries(Object.keys(editedSev1).map((k) => [k, 'extracted']));
+    const sev1Cache = buildFullCache('sev1-postmortem', editedSev1, 2);
+    const sev1Para = buildParaphraseForCurrentFacts('sev1-postmortem', editedSev1);
+    const sev1Res = extractFactsFromText('sev1-postmortem', sev1Para, editedSev1, sev1Sources);
+    assert.equal(sev1Res.diff.earlyCutoff, true);
+    assert.deepEqual(sev1Res.diff.changedKeys, []);
+    const sev1Frontier = solveGoalFrontier('sev1-postmortem', sev1Res.canonicalFacts, sev1Cache, sev1Res.diff.changedKeys);
+    assert.deepEqual(sev1Frontier.invalidated, []);
+
+    const editedLaunch = {
+      featureName: 'Tiered Edge KV Prefetch',
+      owningTeam: 'Cache Platform',
+      targetRolloutPct: '5%',
+      telemetryMetric: 'p99 latency <= 45ms',
+      rollbackTrigger: 'error rate > 0.25% for 2 mins',
+      collectsPii: true,
+      privacyReviewId: 'PRIV-2026-404',
+      retentionPolicyDays: '30',
+    };
+    const launchSources = Object.fromEntries(Object.keys(editedLaunch).map((k) => [k, 'extracted']));
+    const launchCache = buildFullCache('feature-launch', editedLaunch, 2);
+    const launchPara = buildParaphraseForCurrentFacts('feature-launch', editedLaunch);
+    const launchRes = extractFactsFromText('feature-launch', launchPara, editedLaunch, launchSources);
+    assert.equal(launchRes.diff.earlyCutoff, true);
+    assert.deepEqual(launchRes.diff.changedKeys, []);
+    const launchFrontier = solveGoalFrontier(
+      'feature-launch',
+      launchRes.canonicalFacts,
+      launchCache,
+      launchRes.diff.changedKeys,
+    );
+    assert.deepEqual(launchFrontier.invalidated, []);
+  });
+});
+
+describe('10. Cycle guard rejection & live WebMCP JSON Schema compilation', () => {
+  it('rejects cyclic goal schemas cleanly with GoalCycleError instead of RangeError', () => {
+    const cyclicPack = {
+      id: 'cyclic-test',
+      title: 'Cyclic Test Pack',
+      shortLabel: 'Cyclic Test',
+      description: 'Test schema with A <-> B cycle.',
+      defaultIntake: '',
+      paraphrasedIntake: '',
+      nodes: [
+        { id: 'seed', label: 'Seed', kind: 'leaf', column: 0, inputType: 'text', normalizer: 'text', helpText: 'seed' },
+        { id: 'nodeA', label: 'Node A', kind: 'derived', column: 1, deps: ['seed', 'nodeB'], helpText: 'A' },
+        { id: 'nodeB', label: 'Node B', kind: 'derived', column: 2, deps: ['nodeA'], helpText: 'B' },
+      ],
+    };
+
+    const cycles = detectGoalCycles(cyclicPack);
+    assert.ok(cycles.length > 0);
+    assert.ok(cycles[0].includes('nodeA') && cycles[0].includes('nodeB'));
+
+    assert.throws(
+      () => computeNodeInputSignature(cyclicPack, 'nodeA', { seed: 'ok' }, new Set(['seed', 'nodeA', 'nodeB'])),
+      (err) => {
+        assert.ok(err instanceof GoalCycleError);
+        assert.equal(err instanceof RangeError, false);
+        assert.equal(err.code, 'GOAL_CYCLE_DETECTED');
+        assert.ok(err.cycles.length > 0);
+        return true;
+      },
+    );
+
+    assert.throws(
+      () => solveGoalFrontier(cyclicPack, { seed: 'ok' }, {}),
+      (err) => {
+        assert.ok(err instanceof GoalCycleError);
+        assert.equal(err instanceof RangeError, false);
+        assert.equal(err.code, 'GOAL_CYCLE_DETECTED');
+        assert.ok(err.cycles.length > 0);
+        return true;
+      },
+    );
+  });
+
+  it('derives a live WebMCP JSON Schema containing strictly missingLeaves', () => {
+    const extraction = extractFactsFromText(
+      'book-trip',
+      'Fly from London to Tokyo on Nov 12 for 5 days, budget £2500',
+      {},
+      {},
+    );
+    const frontier = solveGoalFrontier('book-trip', extraction.canonicalFacts, {});
+    const schema = compileFrontierWebMcpSchema('book-trip', frontier);
+
+    assert.equal(schema.name, 'supply_missing_book_trip_facts');
+    assert.deepEqual(schema.inputSchema.required, ['pace', 'international']);
+    assert.deepEqual(Object.keys(schema.inputSchema.properties), ['pace', 'international']);
+    assert.deepEqual(schema.inputSchema.properties.pace.enum, ['relaxed', 'balanced', 'packed']);
+    assert.equal(schema.inputSchema.properties.international.type, 'boolean');
+    assert.equal(schema.frontierMeta.omittedFieldCount, 5);
+
+    const intlFrontier = solveGoalFrontier(
+      'book-trip',
+      { ...extraction.canonicalFacts, pace: 'balanced', international: true },
+      {},
+    );
+    const intlSchema = compileFrontierWebMcpSchema('book-trip', intlFrontier);
+    assert.deepEqual(intlSchema.inputSchema.required, ['passportExpiry']);
+    assert.deepEqual(Object.keys(intlSchema.inputSchema.properties), ['passportExpiry']);
   });
 });

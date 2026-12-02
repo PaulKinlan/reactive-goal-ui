@@ -1,5 +1,6 @@
 export type NodeKind = 'leaf' | 'derived';
 export type LeafInputType = 'text' | 'select' | 'boolean';
+export type FactSource = 'extracted' | 'human';
 export type FactNormalizer =
   | 'city'
   | 'dates'
@@ -43,12 +44,21 @@ export interface GoalPack {
   nodes: GoalNode[];
 }
 
+export type GoalPackInput = string | GoalPack;
+
 export interface CacheEntry {
   nodeId?: string;
   value?: unknown;
   inputSignature?: string;
   revision?: number;
   stale?: boolean;
+}
+
+export interface FactConflict {
+  key: string;
+  humanValue: unknown;
+  extractedValue: unknown;
+  resolution: 'preserved-human';
 }
 
 export interface NodeSolveState {
@@ -78,6 +88,7 @@ export interface GoalFrontierResult {
   reusedCached: string[];
   deactivated: string[];
   dirtySeeds: string[];
+  cycles: string[][];
   nodeStates: Record<string, NodeSolveState>;
 }
 
@@ -91,49 +102,106 @@ export interface CanonicalFactDiff {
   earlyCutoff: boolean;
 }
 
+export interface FactExtractionResult {
+  extractedFacts: Record<string, unknown>;
+  canonicalFacts: Record<string, unknown>;
+  factSources: Record<string, FactSource>;
+  conflicts: FactConflict[];
+  clearedKeys: string[];
+  diff: CanonicalFactDiff;
+}
+
+export declare class GoalCycleError extends Error {
+  code: 'GOAL_CYCLE_DETECTED';
+  cycles: string[][];
+  packId: string;
+  constructor(cycles: string[][], packId?: string);
+}
+
 export declare const GOAL_PACKS: Record<string, GoalPack>;
 export declare const GOAL_PACK_ORDER: string[];
 
 export declare function isFactPresent(value: unknown): boolean;
 export declare function canonicalizeFact(node: GoalNode, value: unknown): unknown;
-export declare function getGoalPack(packId: string): GoalPack;
-export declare function canonicalizeFacts(packId: string, rawFacts?: Record<string, unknown>): Record<string, unknown>;
+export declare function getGoalPack(packIdOrPack: GoalPackInput): GoalPack;
+export declare function detectGoalCycles(packIdOrPack: GoalPackInput, activeSet?: Set<string>): string[][];
+export declare function canonicalizeFacts(packIdOrPack: GoalPackInput, rawFacts?: Record<string, unknown>): Record<string, unknown>;
 export declare function canonicalFactDiff(
-  packId: string,
+  packIdOrPack: GoalPackInput,
   prevFacts?: Record<string, unknown>,
   nextFacts?: Record<string, unknown>,
 ): CanonicalFactDiff;
 export declare function computeNodeInputSignature(
-  packId: string,
+  packIdOrPack: GoalPackInput,
   nodeId: string,
   canonicalFacts: Record<string, unknown>,
   activeSet: Set<string>,
   memo?: Map<string, string>,
+  visiting?: Set<string>,
 ): string;
 export declare function solveGoalFrontier(
-  packId: string,
+  packIdOrPack: GoalPackInput,
   facts?: Record<string, unknown>,
   cache?: Record<string, CacheEntry>,
   changedKey?: string | string[],
 ): GoalFrontierResult;
 export declare function commitFactsToCache(
-  packId: string,
+  packIdOrPack: GoalPackInput,
   facts: Record<string, unknown>,
   prevCache?: Record<string, CacheEntry>,
   revision?: number,
 ): Record<string, CacheEntry>;
 export declare function synthesizeDerivedArtifact(
-  packId: string,
+  packIdOrPack: GoalPackInput,
   nodeId: string,
   rawFacts: Record<string, unknown>,
   cache?: Record<string, CacheEntry>,
 ): { title: string; summary: string; fields: Record<string, unknown> };
+export declare function mergeExtractedFactsWithProvenance(
+  packIdOrPack: GoalPackInput,
+  prevFacts?: Record<string, unknown>,
+  rawExtractedFacts?: Record<string, unknown>,
+  prevSources?: Record<string, FactSource>,
+): FactExtractionResult;
 export declare function extractFactsFromText(
-  packId: string,
+  packIdOrPack: GoalPackInput,
   text: string,
   prevFacts?: Record<string, unknown>,
-): {
-  extractedFacts: Record<string, unknown>;
-  canonicalFacts: Record<string, unknown>;
-  diff: CanonicalFactDiff;
-};
+  prevSources?: Record<string, FactSource>,
+): FactExtractionResult;
+export interface WebMcpSchemaProperty {
+  type: 'string' | 'boolean';
+  title: string;
+  description: string;
+  enum?: string[];
+  minLength?: number;
+  examples?: string[];
+}
+
+export interface WebMcpToolSchema {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, WebMcpSchemaProperty>;
+    required: string[];
+    additionalProperties: false;
+  };
+  frontierMeta: {
+    packId: string;
+    missingLeaves: string[];
+    satisfiedLeaves: string[];
+    activeLeafCount: number;
+    staticLeafCount: number;
+    omittedFieldCount: number;
+  };
+}
+
+export declare function buildParaphraseForCurrentFacts(
+  packIdOrPack: GoalPackInput,
+  facts?: Record<string, unknown>,
+): string;
+export declare function compileFrontierWebMcpSchema(
+  packIdOrPack: GoalPackInput,
+  solved: GoalFrontierResult,
+): WebMcpToolSchema;

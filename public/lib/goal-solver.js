@@ -29,6 +29,67 @@ const CITY_ALIASES = new Map([
   ['edi', 'Edinburgh'],
   ['manchester', 'Manchester'],
   ['man', 'Manchester'],
+  ['osaka', 'Osaka'],
+  ['kix', 'Osaka'],
+  ['itm', 'Osaka'],
+  ['kyoto', 'Kyoto'],
+  ['seoul', 'Seoul'],
+  ['icn', 'Seoul'],
+  ['singapore', 'Singapore'],
+  ['sin', 'Singapore'],
+  ['sydney', 'Sydney'],
+  ['syd', 'Sydney'],
+  ['amsterdam', 'Amsterdam'],
+  ['ams', 'Amsterdam'],
+  ['madrid', 'Madrid'],
+  ['mad', 'Madrid'],
+  ['rome', 'Rome'],
+  ['fco', 'Rome'],
+  ['dublin', 'Dublin'],
+  ['dub', 'Dublin'],
+  ['toronto', 'Toronto'],
+  ['yyz', 'Toronto'],
+  ['los angeles', 'Los Angeles'],
+  ['lax', 'Los Angeles'],
+  ['chicago', 'Chicago'],
+  ['ord', 'Chicago'],
+  ['boston', 'Boston'],
+  ['bos', 'Boston'],
+  ['lisbon', 'Lisbon'],
+  ['lis', 'Lisbon'],
+  ['zurich', 'Zurich'],
+  ['zrh', 'Zurich'],
+  ['munich', 'Munich'],
+  ['muc', 'Munich'],
+  ['barcelona', 'Barcelona'],
+  ['bcn', 'Barcelona'],
+]);
+
+const CITY_PARAPHRASE_CODES = new Map([
+  ['London', 'LHR'],
+  ['Tokyo', 'NRT'],
+  ['Paris', 'CDG'],
+  ['New York', 'JFK'],
+  ['San Francisco', 'SFO'],
+  ['Berlin', 'BER'],
+  ['Edinburgh', 'EDI'],
+  ['Manchester', 'MAN'],
+  ['Osaka', 'KIX'],
+  ['Seoul', 'ICN'],
+  ['Singapore', 'SIN'],
+  ['Sydney', 'SYD'],
+  ['Amsterdam', 'AMS'],
+  ['Madrid', 'MAD'],
+  ['Rome', 'FCO'],
+  ['Dublin', 'DUB'],
+  ['Toronto', 'YYZ'],
+  ['Los Angeles', 'LAX'],
+  ['Chicago', 'ORD'],
+  ['Boston', 'BOS'],
+  ['Lisbon', 'LIS'],
+  ['Zurich', 'ZRH'],
+  ['Munich', 'MUC'],
+  ['Barcelona', 'BCN'],
 ]);
 
 const MONTH_MAP = new Map([
@@ -46,10 +107,31 @@ const MONTH_MAP = new Map([
   ['dec', '12'], ['december', '12'],
 ]);
 
+const MONTH_NAMES = new Map([
+  ['01', 'January'],
+  ['02', 'February'],
+  ['03', 'March'],
+  ['04', 'April'],
+  ['05', 'May'],
+  ['06', 'June'],
+  ['07', 'July'],
+  ['08', 'August'],
+  ['09', 'September'],
+  ['10', 'October'],
+  ['11', 'November'],
+  ['12', 'December'],
+]);
+
 const WORD_NUMBERS = new Map([
   ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5],
   ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10],
   ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14],
+]);
+
+const NUMBER_TO_WORD = new Map([
+  [1, 'one'], [2, 'two'], [3, 'three'], [4, 'four'], [5, 'five'],
+  [6, 'six'], [7, 'seven'], [8, 'eight'], [9, 'nine'], [10, 'ten'],
+  [11, 'eleven'], [12, 'twelve'], [13, 'thirteen'], [14, 'fourteen'],
 ]);
 
 /**
@@ -131,9 +213,14 @@ function parseDurationCount(token) {
  */
 function normalizeDates(raw) {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
-  const isoMatch = cleaned.match(/^(\d{4}-\d{2}-\d{2})\s*(?:\/|\(|for)?\s*(\d+)\s*(?:nights?|days?|n|d)\)?$/i);
+  const isoMatch = cleaned.match(
+    /^(\d{4}-\d{2}-\d{2})\s*(?:\/|\(|for)?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\s*(?:nights?|days?|n|d)\)?$/i,
+  );
   if (isoMatch) {
-    return `${isoMatch[1]} (${isoMatch[2]} nights)`;
+    const dur = parseDurationCount(isoMatch[2]);
+    if (dur !== null) {
+      return `${isoMatch[1]} (${dur} nights)`;
+    }
   }
 
   const monthDayFirst = cleaned.match(
@@ -162,6 +249,14 @@ function normalizeDates(raw) {
     }
   }
 
+  const durationOnly = cleaned.match(
+    /^(?:for\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)[-\s]+(?:nights?|days?)$/i,
+  );
+  if (durationOnly) {
+    const dur = parseDurationCount(durationOnly[1]);
+    if (dur !== null) return `${dur} nights`;
+  }
+
   return cleaned;
 }
 
@@ -171,7 +266,9 @@ function normalizeDates(raw) {
  */
 function normalizeDuration(raw) {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
-  const m = cleaned.match(/^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:mins?|minutes?|m)$/i);
+  const m = cleaned.match(
+    /^(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\s*(?:mins?|minutes?|m)$/i,
+  );
   if (m) {
     const count = parseDurationCount(m[1]);
     if (count !== null) return `${count} mins`;
@@ -695,25 +792,117 @@ export const GOAL_PACKS = {
 
 export const GOAL_PACK_ORDER = ['book-trip', 'sev1-postmortem', 'feature-launch'];
 
+export class GoalCycleError extends Error {
+  /**
+   * @param {string[][]} cycles
+   * @param {string} [packId]
+   */
+  constructor(cycles, packId = '') {
+    const formatted = cycles.map((c) => c.join(' -> ')).join('; ');
+    super(`Cyclic goal dependency detected${packId ? ` in pack "${packId}"` : ''}: ${formatted}`);
+    this.name = 'GoalCycleError';
+    /** @type {'GOAL_CYCLE_DETECTED'} */
+    this.code = 'GOAL_CYCLE_DETECTED';
+    this.cycles = cycles;
+    this.packId = packId;
+  }
+}
+
 /**
- * @param {string} packId
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @returns {import('./goal-solver.js').GoalPack}
  */
-export function getGoalPack(packId) {
-  const pack = GOAL_PACKS[packId];
+export function getGoalPack(packIdOrPack) {
+  if (typeof packIdOrPack === 'object' && packIdOrPack !== null && Array.isArray(packIdOrPack.nodes)) {
+    return packIdOrPack;
+  }
+  const pack = typeof packIdOrPack === 'string' ? GOAL_PACKS[packIdOrPack] : undefined;
   if (!pack) {
-    throw new Error(`Unknown goal pack: ${packId}`);
+    throw new Error(`Unknown goal pack: ${String(packIdOrPack)}`);
   }
   return pack;
 }
 
 /**
- * @param {string} packId
+ * Detects directed dependency cycles across active nodes in a goal pack.
+ * Returns an array of cycle paths (e.g. [['nodeA', 'nodeB', 'nodeA']]).
+ *
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
+ * @param {Set<string>} [activeSet]
+ * @returns {string[][]}
+ */
+export function detectGoalCycles(packIdOrPack, activeSet) {
+  const pack = getGoalPack(packIdOrPack);
+  const allowed = activeSet ?? new Set(pack.nodes.map((n) => n.id));
+  /** @type {Map<string, string[]>} */
+  const edges = new Map();
+  for (const node of pack.nodes) {
+    if (!allowed.has(node.id)) continue;
+    /** @type {string[]} */
+    const deps = [];
+    if (Array.isArray(node.deps)) {
+      for (const depId of node.deps) {
+        if (allowed.has(depId)) deps.push(depId);
+      }
+    }
+    if (node.when?.factKey && allowed.has(node.when.factKey) && !deps.includes(node.when.factKey)) {
+      deps.push(node.when.factKey);
+    }
+    edges.set(node.id, deps);
+  }
+
+  /** @type {Map<string, number>} */
+  const color = new Map(); // 0=unvisited, 1=visiting, 2=visited
+  /** @type {string[]} */
+  const stack = [];
+  /** @type {string[][]} */
+  const cycles = [];
+  /** @type {Set<string>} */
+  const seenSignatures = new Set();
+
+  /**
+   * @param {string} nodeId
+   */
+  const dfs = (nodeId) => {
+    color.set(nodeId, 1);
+    stack.push(nodeId);
+    const neighbors = edges.get(nodeId) ?? [];
+    for (const nextId of neighbors) {
+      const state = color.get(nextId) ?? 0;
+      if (state === 1) {
+        const idx = stack.indexOf(nextId);
+        if (idx !== -1) {
+          const cycle = [...stack.slice(idx), nextId];
+          const sig = cycle.join('->');
+          if (!seenSignatures.has(sig)) {
+            seenSignatures.add(sig);
+            cycles.push(cycle);
+          }
+        }
+      } else if (state === 0) {
+        dfs(nextId);
+      }
+    }
+    stack.pop();
+    color.set(nodeId, 2);
+  };
+
+  for (const nodeId of edges.keys()) {
+    if ((color.get(nodeId) ?? 0) === 0) {
+      dfs(nodeId);
+    }
+  }
+
+  return cycles;
+}
+
+/**
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @param {Record<string, unknown>} rawFacts
  * @returns {Record<string, unknown>}
  */
-export function canonicalizeFacts(packId, rawFacts = {}) {
-  const pack = getGoalPack(packId);
+export function canonicalizeFacts(packIdOrPack, rawFacts = {}) {
+  const pack = getGoalPack(packIdOrPack);
   /** @type {Record<string, unknown>} */
   const canonical = {};
   for (const node of pack.nodes) {
@@ -729,15 +918,15 @@ export function canonicalizeFacts(packId, rawFacts = {}) {
 }
 
 /**
- * @param {string} packId
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @param {Record<string, unknown>} prevFacts
  * @param {Record<string, unknown>} nextFacts
  * @returns {import('./goal-solver.js').CanonicalFactDiff}
  */
-export function canonicalFactDiff(packId, prevFacts = {}, nextFacts = {}) {
-  const pack = getGoalPack(packId);
-  const canonicalPrev = canonicalizeFacts(packId, prevFacts);
-  const canonicalNext = canonicalizeFacts(packId, nextFacts);
+export function canonicalFactDiff(packIdOrPack, prevFacts = {}, nextFacts = {}) {
+  const pack = getGoalPack(packIdOrPack);
+  const canonicalPrev = canonicalizeFacts(pack, prevFacts);
+  const canonicalNext = canonicalizeFacts(pack, nextFacts);
   /** @type {string[]} */
   const changedKeys = [];
   /** @type {string[]} */
@@ -778,20 +967,37 @@ export function canonicalFactDiff(packId, prevFacts = {}, nextFacts = {}) {
 
 /**
  * Computes a deterministic signature string for a node based on canonical facts and active deps.
- * @param {string} packId
+ * Throws GoalCycleError when cyclic dependencies are encountered.
+ *
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @param {string} nodeId
  * @param {Record<string, unknown>} canonicalFacts
  * @param {Set<string>} activeSet
  * @param {Map<string, string>} [memo]
+ * @param {Set<string>} [visiting]
  * @returns {string}
  */
-export function computeNodeInputSignature(packId, nodeId, canonicalFacts, activeSet, memo = new Map()) {
+export function computeNodeInputSignature(
+  packIdOrPack,
+  nodeId,
+  canonicalFacts,
+  activeSet,
+  memo = new Map(),
+  visiting = new Set(),
+) {
   const existing = memo.get(nodeId);
   if (existing) return existing;
 
-  const pack = getGoalPack(packId);
+  const pack = getGoalPack(packIdOrPack);
   const node = pack.nodes.find((n) => n.id === nodeId);
   if (!node) return `missing:${nodeId}`;
+
+  if (visiting.has(nodeId)) {
+    const trail = Array.from(visiting);
+    const startIdx = trail.indexOf(nodeId);
+    const cycle = [...trail.slice(startIdx === -1 ? 0 : startIdx), nodeId];
+    throw new GoalCycleError([cycle], pack.id);
+  }
 
   if (node.kind === 'leaf') {
     const val = Object.hasOwn(canonicalFacts, node.id) ? canonicalFacts[node.id] : null;
@@ -800,28 +1006,35 @@ export function computeNodeInputSignature(packId, nodeId, canonicalFacts, active
     return sig;
   }
 
-  const activeDeps = (node.deps ?? []).filter((depId) => activeSet.has(depId));
-  const depParts = activeDeps.map(
-    (depId) => `${depId}=>${computeNodeInputSignature(packId, depId, canonicalFacts, activeSet, memo)}`,
-  );
-  const sig = `derived:${node.id}[${depParts.join('|')}]`;
-  memo.set(nodeId, sig);
-  return sig;
+  visiting.add(nodeId);
+  try {
+    const activeDeps = (node.deps ?? []).filter((depId) => activeSet.has(depId));
+    const depParts = activeDeps.map(
+      (depId) => `${depId}=>${computeNodeInputSignature(pack, depId, canonicalFacts, activeSet, memo, visiting)}`,
+    );
+    const sig = `derived:${node.id}[${depParts.join('|')}]`;
+    memo.set(nodeId, sig);
+    return sig;
+  } finally {
+    visiting.delete(nodeId);
+  }
 }
 
 /**
  * Solves the active constraint frontier, conditional predicates, transitive invalidations,
  * and progressive unlock eligibility for a goal pack.
+ * Throws GoalCycleError when cyclic dependencies are detected in the active graph.
  *
- * @param {string} packId
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @param {Record<string, unknown>} facts
  * @param {Record<string, import('./goal-solver.js').CacheEntry>} [cache]
  * @param {string | string[]} [changedKey]
  * @returns {import('./goal-solver.js').GoalFrontierResult}
  */
-export function solveGoalFrontier(packId, facts = {}, cache = {}, changedKey = undefined) {
-  const pack = getGoalPack(packId);
-  const canonicalFacts = canonicalizeFacts(packId, facts);
+export function solveGoalFrontier(packIdOrPack, facts = {}, cache = {}, changedKey = undefined) {
+  const pack = getGoalPack(packIdOrPack);
+  const packId = pack.id;
+  const canonicalFacts = canonicalizeFacts(pack, facts);
 
   /** @type {import('./goal-solver.js').GoalNode[]} */
   const activeNodeObjs = [];
@@ -841,6 +1054,11 @@ export function solveGoalFrontier(packId, facts = {}, cache = {}, changedKey = u
     } else {
       inactiveConditional.push(node.id);
     }
+  }
+
+  const cycles = detectGoalCycles(pack, activeSet);
+  if (cycles.length > 0) {
+    throw new GoalCycleError(cycles, packId);
   }
 
   /** @type {Map<string, string[]>} */
@@ -868,7 +1086,7 @@ export function solveGoalFrontier(packId, facts = {}, cache = {}, changedKey = u
   for (const node of activeNodeObjs) {
     signatures.set(
       node.id,
-      computeNodeInputSignature(packId, node.id, canonicalFacts, activeSet, signatureMemo),
+      computeNodeInputSignature(pack, node.id, canonicalFacts, activeSet, signatureMemo),
     );
   }
 
@@ -1079,20 +1297,21 @@ export function solveGoalFrontier(packId, facts = {}, cache = {}, changedKey = u
     reusedCached,
     deactivated,
     dirtySeeds: Array.from(dirtySeeds),
+    cycles: [],
     nodeStates,
   };
 }
 
 /**
  * Creates or updates cache entries for satisfied leaves without disturbing untouched derived nodes.
- * @param {string} packId
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @param {Record<string, unknown>} facts
  * @param {Record<string, import('./goal-solver.js').CacheEntry>} [prevCache]
  * @param {number} [revision]
  * @returns {Record<string, import('./goal-solver.js').CacheEntry>}
  */
-export function commitFactsToCache(packId, facts, prevCache = {}, revision = 1) {
-  const solved = solveGoalFrontier(packId, facts, prevCache);
+export function commitFactsToCache(packIdOrPack, facts, prevCache = {}, revision = 1) {
+  const solved = solveGoalFrontier(packIdOrPack, facts, prevCache);
   /** @type {Record<string, import('./goal-solver.js').CacheEntry>} */
   const nextCache = {};
 
@@ -1124,14 +1343,16 @@ export function commitFactsToCache(packId, facts, prevCache = {}, revision = 1) 
  * Deterministic structured synthesizer for derived nodes. Used by `/api/pull-goal-node`
  * and as deterministic fallback when browser Built-in AI is unavailable.
  *
- * @param {string} packId
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @param {string} nodeId
  * @param {Record<string, unknown>} rawFacts
  * @param {Record<string, import('./goal-solver.js').CacheEntry>} [cache]
  * @returns {{ title: string, summary: string, fields: Record<string, unknown> }}
  */
-export function synthesizeDerivedArtifact(packId, nodeId, rawFacts, cache = {}) {
-  const facts = canonicalizeFacts(packId, rawFacts);
+export function synthesizeDerivedArtifact(packIdOrPack, nodeId, rawFacts, cache = {}) {
+  const pack = getGoalPack(packIdOrPack);
+  const packId = pack.id;
+  const facts = canonicalizeFacts(pack, rawFacts);
   const depVal = (/** @type {string} */ id) => cache[id]?.value;
 
   if (packId === 'book-trip') {
@@ -1301,28 +1522,130 @@ export function synthesizeDerivedArtifact(packId, nodeId, rawFacts, cache = {}) 
 }
 
 /**
- * Deterministic natural-language fact extractor + canonicalizer.
+ * Merges newly extracted leaf facts with previous canonical facts while respecting fact provenance:
+ * - Previously extracted facts (`source === 'extracted'`) absent from the new extraction are cleared.
+ * - Human-entered facts (`source === 'human'`) are preserved; disagreements are surfaced as conflicts
+ *   without overwriting human input.
+ * - Previous facts without recorded provenance are preserved if absent from the new extraction
+ *   (preserving backward compatibility for callers that omit `prevSources`).
+ *
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
+ * @param {Record<string, unknown>} [prevFacts]
+ * @param {Record<string, unknown>} [rawExtractedFacts]
+ * @param {Record<string, import('./goal-solver.js').FactSource>} [prevSources]
+ * @returns {import('./goal-solver.js').FactExtractionResult}
+ */
+export function mergeExtractedFactsWithProvenance(
+  packIdOrPack,
+  prevFacts = {},
+  rawExtractedFacts = {},
+  prevSources = {},
+) {
+  const pack = getGoalPack(packIdOrPack);
+  const canonicalPrev = canonicalizeFacts(pack, prevFacts);
+
+  /** @type {Record<string, unknown>} */
+  const extractedFacts = {};
+  for (const node of pack.nodes) {
+    if (node.kind !== 'leaf') continue;
+    if (Object.hasOwn(rawExtractedFacts, node.id)) {
+      const val = canonicalizeFact(node, rawExtractedFacts[node.id]);
+      if (isFactPresent(val)) extractedFacts[node.id] = val;
+    }
+  }
+
+  /** @type {Record<string, unknown>} */
+  const mergedNext = {};
+  /** @type {Record<string, import('./goal-solver.js').FactSource>} */
+  const factSources = {};
+  /** @type {import('./goal-solver.js').FactConflict[]} */
+  const conflicts = [];
+  /** @type {string[]} */
+  const clearedKeys = [];
+
+  for (const node of pack.nodes) {
+    if (node.kind !== 'leaf') continue;
+    const key = node.id;
+    const hadPrev = Object.hasOwn(canonicalPrev, key);
+    const hasExt = Object.hasOwn(extractedFacts, key);
+    const prevSource = Object.hasOwn(prevSources, key) ? prevSources[key] : undefined;
+
+    if (prevSource === 'human' && hadPrev) {
+      mergedNext[key] = canonicalPrev[key];
+      factSources[key] = 'human';
+      if (hasExt && extractedFacts[key] !== canonicalPrev[key]) {
+        conflicts.push({
+          key,
+          humanValue: canonicalPrev[key],
+          extractedValue: extractedFacts[key],
+          resolution: 'preserved-human',
+        });
+      }
+      continue;
+    }
+
+    if (prevSource === 'extracted' && hadPrev) {
+      if (hasExt) {
+        mergedNext[key] = extractedFacts[key];
+        factSources[key] = 'extracted';
+      } else {
+        clearedKeys.push(key);
+      }
+      continue;
+    }
+
+    if (hasExt) {
+      mergedNext[key] = extractedFacts[key];
+      factSources[key] = 'extracted';
+    } else if (hadPrev) {
+      mergedNext[key] = canonicalPrev[key];
+      factSources[key] = 'human';
+    }
+  }
+
+  const diff = canonicalFactDiff(pack, canonicalPrev, mergedNext);
+
+  return {
+    extractedFacts,
+    canonicalFacts: diff.canonicalNext,
+    factSources,
+    conflicts,
+    clearedKeys,
+    diff,
+  };
+}
+
+/**
+ * Deterministic natural-language fact extractor + canonicalizer with provenance tracking.
  * Extracts only unambiguous fields present in the intake prose.
  *
- * @param {string} packId
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
  * @param {string} text
  * @param {Record<string, unknown>} [prevFacts]
- * @returns {{ extractedFacts: Record<string, unknown>, canonicalFacts: Record<string, unknown>, diff: import('./goal-solver.js').CanonicalFactDiff }}
+ * @param {Record<string, import('./goal-solver.js').FactSource>} [prevSources]
+ * @returns {import('./goal-solver.js').FactExtractionResult}
  */
-export function extractFactsFromText(packId, text, prevFacts = {}) {
-  const pack = getGoalPack(packId);
+export function extractFactsFromText(packIdOrPack, text, prevFacts = {}, prevSources = {}) {
+  const pack = getGoalPack(packIdOrPack);
+  const packId = pack.id;
   const input = typeof text === 'string' ? text.trim() : '';
   /** @type {Record<string, unknown>} */
   const raw = {};
 
   if (packId === 'book-trip') {
-    const routeMatch = input.match(/\b(?:fly\s+from|from|departing(?:\s+from)?|starting\s+at)\s+([A-Za-z][A-Za-z\s]{1,24}?)\s+(?:to|heading\s+(?:to|for)|->)\s+([A-Za-z][A-Za-z\s]{1,24}?)(?=\s+(?:on|for|with|in|budget|staying)\b|[,.;]|$)/i);
+    const routeMatch = input.match(
+      /\b(?:fly(?:ing)?(?:\s+from)?|from|departing(?:\s+from)?|starting\s+at)\s+([A-Za-z][A-Za-z\s]{1,24}?)\s+(?:to|heading\s+(?:to|for)|->)\s+([A-Za-z][A-Za-z\s]{1,24}?)(?=\s+(?:on|for|with|in|budget|staying)\b|[,.;]|$)/i,
+    );
     if (routeMatch) {
       raw.origin = routeMatch[1];
       raw.destination = routeMatch[2];
     } else {
-      const originSep = input.match(/\b(?:fly\s+from|departing(?:\s+from)?|starting\s+at|from)\s+([A-Za-z][A-Za-z\s]{1,24}?)(?=\s+(?:on|for|with|in|to|heading|->|budget|staying)\b|[,.;]|$)/i);
-      const destSep = input.match(/\b(?:heading\s+(?:to|for)|flying\s+to|arriving\s+(?:at|in)|to)\s+([A-Za-z][A-Za-z\s]{1,24}?)(?=\s+(?:on|for|with|in|budget|staying)\b|[,.;]|$)/i);
+      const originSep = input.match(
+        /\b(?:fly(?:ing)?\s+from|departing(?:\s+from)?|starting\s+at|from)\s+([A-Za-z][A-Za-z\s]{1,24}?)(?=\s+(?:on|for|with|in|to|heading|->|budget|staying)\b|[,.;]|$)/i,
+      );
+      const destSep = input.match(
+        /\b(?:heading\s+(?:to|for)|flying\s+to|arriving\s+(?:at|in)|to)\s+([A-Za-z][A-Za-z\s]{1,24}?)(?=\s+(?:on|for|with|in|budget|staying)\b|[,.;]|$)/i,
+      );
       const originExplicit = input.match(/\borigin\s*:\s*([A-Za-z][A-Za-z\s]{1,24}?)(?=[,;\n]|$)/i);
       const destExplicit = input.match(/\bdestination\s*:\s*([A-Za-z][A-Za-z\s]{1,24}?)(?=[,;\n]|$)/i);
       if (originExplicit) raw.origin = originExplicit[1];
@@ -1331,11 +1654,28 @@ export function extractFactsFromText(packId, text, prevFacts = {}) {
       else if (destSep) raw.destination = destSep[1];
     }
 
+    const stayInCity = input.match(
+      /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)[-\s]+(?:nights?|days?)\s+in\s+([A-Za-z][A-Za-z\s]{1,24}?)(?=\s+(?:on|from|with|budget|starting|departing|for)\b|[,.;]|$)/i,
+    );
+    if (stayInCity && !raw.destination) {
+      raw.destination = stayInCity[2];
+    }
+
     const dateSegment = input.match(
       /\b(?:on\s+)?((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s*\d{4})?|\d{4}-\d{2}-\d{2})(?:[^.;]*?\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)[-\s]+(?:nights?|days?))?/i,
     );
     if (dateSegment) {
-      raw.dates = dateSegment[2] ? `${dateSegment[1]} for ${dateSegment[2]} nights` : dateSegment[1];
+      const dur = dateSegment[2] ?? stayInCity?.[1];
+      raw.dates = dur ? `${dateSegment[1]} for ${dur} nights` : dateSegment[1];
+    } else if (stayInCity) {
+      raw.dates = `${stayInCity[1]} nights`;
+    } else {
+      const durationStandalone = input.match(
+        /\bfor\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)[-\s]+(?:nights?|days?)\b/i,
+      );
+      if (durationStandalone) {
+        raw.dates = `${durationStandalone[1]} nights`;
+      }
     }
 
     const budgetMatch = input.match(
@@ -1367,13 +1707,17 @@ export function extractFactsFromText(packId, text, prevFacts = {}) {
     const svcMatch = input.match(/\b(?:on|affected(?:\s+service)?\s*[:=]?)\s*([a-z0-9][a-z0-9-]{2,40})\b/i);
     if (svcMatch) raw.affectedService = svcMatch[1];
 
-    const impactMatch = input.match(/(?:caused|with)\s+([^.;\n]+?\bfor\s+\d+\s*(?:m|mins?|minutes?|h|hours?))/i);
+    const impactMatch = input.match(
+      /(?:caused|with|impact\s*[:=])\s+([^\n;]+?)(?=\.(?:\s|$)|;|\n|,\s*(?:detected|detection)|$)/i,
+    );
     if (impactMatch) raw.impactSummary = impactMatch[1].trim();
 
-    const detectMatch = input.match(/\b(?:detected\s+after|detection(?:\s+latency)?\s*(?:was|is|:)?)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:mins?|minutes?|m)\b/i);
+    const detectMatch = input.match(
+      /\b(?:detected\s+after|detection(?:\s+latency)?\s*(?:was|is|:)?)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\s*(?:mins?|minutes?|m)\b/i,
+    );
     if (detectMatch) raw.detectionDelayMins = `${detectMatch[1]} mins`;
 
-    const mitMatch = input.match(/\b(?:mitigated\s+by|mitigation)\s+([^.;\n]+)/i);
+    const mitMatch = input.match(/\b(?:mitigated\s+by|mitigation(?:\s*[:=])?)\s+([^\n;]+?)(?=\.(?:\s|$)|;|\n|$)/i);
     if (mitMatch) {
       const m = mitMatch[1].trim().replace(/^(?:rolling|rolled)\s+back/i, 'Rolled back');
       raw.mitigationAction = m;
@@ -1391,22 +1735,24 @@ export function extractFactsFromText(packId, text, prevFacts = {}) {
     const dpaMatch = input.match(/\b(72h-clock-started|not-applicable-redacted|pending-counsel)\b/i);
     if (dpaMatch) raw.dpaNotification = dpaMatch[1].toLowerCase();
 
-    const secMatch = input.match(/\bsign-?off\s*[:=]\s*([^.;\n]+)/i);
+    const secMatch = input.match(/\bsign-?off\s*[:=]\s*([^\n;]+?)(?=\s*;|\.$|\n|$)/i);
     if (secMatch) raw.securitySignoff = secMatch[1].trim();
   } else if (packId === 'feature-launch') {
-    const featMatch = input.match(/^(?:Launch|Feature)\s+(.+?)\s+(?:owned\s+by|from\s+team)\s+/i);
+    const featMatch = input.match(/\b(?:Launch|Feature)\s+(.+?)\s+(?:owned\s+by|from\s+team)\s+/i);
     if (featMatch) raw.featureName = featMatch[1].trim();
 
-    const teamMatch = input.match(/\b(?:owned\s+by|from\s+team)\s+([A-Za-z0-9][A-Za-z0-9\s-]{1,36}?)(?=\s+(?:at|targeting)\b|[,.;]|$)/i);
+    const teamMatch = input.match(
+      /\b(?:owned\s+by|from\s+team)\s+([A-Za-z0-9][A-Za-z0-9\s-]{1,40}?)(?=\s+(?:at|targeting|with)\b|[,.;]|$)/i,
+    );
     if (teamMatch) raw.owningTeam = teamMatch[1].trim();
 
     const rolloutMatch = input.match(/\b(\d+(?:\.\d+)?)\s*(?:%|percent)\s+rollout\b/i);
     if (rolloutMatch) raw.targetRolloutPct = `${rolloutMatch[1]}%`;
 
-    const metricMatch = input.match(/\b(?:Metric|telemetry)\s+([^.;\n]+?)(?=\s+and\s+rollback|;|\n|$)/i);
+    const metricMatch = input.match(/\b(?:Metric|telemetry)\s*[:=]?\s*([^\n;]+?)(?=\s+and\s+rollback|;|\.(?:\s|$)|\n|$)/i);
     if (metricMatch) raw.telemetryMetric = metricMatch[1].trim();
 
-    const rollbackMatch = input.match(/\brollback\s+(?:if|on)\s+([^.;\n]+)/i);
+    const rollbackMatch = input.match(/\brollback\s+(?:if|on)\s+([^\n;]+?)(?=;|\.(?:\s|$)|\n|$)/i);
     if (rollbackMatch) raw.rollbackTrigger = rollbackMatch[1].trim();
 
     if (/\b(?:no\s+pii|collectsPii\s*[:=]\s*false)\b/i.test(input)) {
@@ -1422,25 +1768,278 @@ export function extractFactsFromText(packId, text, prevFacts = {}) {
     if (ttlMatch) raw.retentionPolicyDays = ttlMatch[1];
   }
 
-  // Filter strictly to declared leaf nodes and canonicalize.
-  /** @type {Record<string, unknown>} */
-  const extractedFacts = {};
-  for (const node of pack.nodes) {
-    if (node.kind !== 'leaf') continue;
-    if (Object.hasOwn(raw, node.id)) {
-      const val = canonicalizeFact(node, raw[node.id]);
-      if (isFactPresent(val)) extractedFacts[node.id] = val;
+  return mergeExtractedFactsWithProvenance(pack, prevFacts, raw, prevSources);
+}
+
+/**
+ * Formats a canonical date string into paraphrased prose that canonicalizes back identically.
+ * @param {string} canonicalDates
+ * @returns {string}
+ */
+function paraphraseDates(canonicalDates) {
+  const iso = canonicalDates.match(/^(\d{4})-(\d{2})-(\d{2})(?:\s*\((\d+)\s*nights?\))?$/i);
+  if (iso) {
+    const year = iso[1];
+    const monthName = MONTH_NAMES.get(iso[2]) ?? iso[2];
+    const dayNum = Number.parseInt(iso[3], 10);
+    const yearPart = year === '2026' ? '' : ` ${year}`;
+    if (iso[4]) {
+      const n = Number.parseInt(iso[4], 10);
+      const countText = NUMBER_TO_WORD.get(n) ?? String(n);
+      return `on ${dayNum} ${monthName}${yearPart} for ${countText} nights`;
     }
+    return `on ${dayNum} ${monthName}${yearPart}`;
+  }
+  const durOnly = canonicalDates.match(/^(\d+)\s*nights?$/i);
+  if (durOnly) {
+    const n = Number.parseInt(durOnly[1], 10);
+    const countText = NUMBER_TO_WORD.get(n) ?? String(n);
+    return `for ${countText} nights`;
+  }
+  return `on ${canonicalDates}`;
+}
+
+/**
+ * Formats a canonical currency string into paraphrased prose that canonicalizes back identically.
+ * @param {string} canonicalCurrency
+ * @returns {string}
+ */
+function paraphraseCurrency(canonicalCurrency) {
+  const m = canonicalCurrency.match(/^(GBP|USD|EUR)\s+([\d]+(?:\.\d+)?)$/i);
+  if (m) {
+    const code = m[1].toUpperCase();
+    const numeric = Number(m[2]);
+    const formatted = Number.isFinite(numeric) ? numeric.toLocaleString('en-US') : m[2];
+    return `${formatted} ${code} spend cap`;
+  }
+  return `spend cap ${canonicalCurrency}`;
+}
+
+/**
+ * Formats a canonical duration string into paraphrased prose (e.g. "4 mins" -> "four minutes").
+ * @param {string} canonicalDuration
+ * @returns {string}
+ */
+function paraphraseDuration(canonicalDuration) {
+  const m = canonicalDuration.match(/^(\d+)\s*mins?$/i);
+  if (m) {
+    const n = Number.parseInt(m[1], 10);
+    const word = NUMBER_TO_WORD.get(n);
+    return `${word ?? n} minutes`;
+  }
+  return canonicalDuration;
+}
+
+/**
+ * Dynamically generates paraphrased prose reflecting the current canonical facts for any goal pack
+ * so re-extracting paraphrased prose yields 0 canonical changes and 0 invalidations even after user edits.
+ *
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
+ * @param {Record<string, unknown>} [rawFacts]
+ * @returns {string}
+ */
+export function buildParaphraseForCurrentFacts(packIdOrPack, rawFacts = {}) {
+  const pack = getGoalPack(packIdOrPack);
+  const packId = pack.id;
+  const facts = canonicalizeFacts(pack, rawFacts);
+
+  if (packId === 'book-trip') {
+    /** @type {string[]} */
+    const clauses = [];
+    const origin = typeof facts.origin === 'string'
+      ? (CITY_PARAPHRASE_CODES.get(facts.origin) ?? facts.origin)
+      : '';
+    const dest = typeof facts.destination === 'string'
+      ? (CITY_PARAPHRASE_CODES.get(facts.destination) ?? facts.destination)
+      : '';
+    const datesPhrase = typeof facts.dates === 'string' ? paraphraseDates(facts.dates) : '';
+    const budgetPhrase = typeof facts.budget === 'string' ? paraphraseCurrency(facts.budget) : '';
+
+    if (origin && datesPhrase) {
+      clauses.push(`Departing ${origin} ${datesPhrase}`);
+    } else if (origin) {
+      clauses.push(`Departing ${origin}`);
+    } else if (datesPhrase) {
+      clauses.push(`Scheduled ${datesPhrase}`);
+    }
+
+    if (dest && budgetPhrase) {
+      clauses.push(`heading to ${dest} with a ${budgetPhrase}`);
+    } else if (dest) {
+      clauses.push(`heading to ${dest}`);
+    } else if (budgetPhrase) {
+      clauses.push(`with a ${budgetPhrase}`);
+    }
+
+    if (typeof facts.pace === 'string') {
+      clauses.push(`${facts.pace} pace`);
+    }
+    if (typeof facts.international === 'boolean') {
+      clauses.push(facts.international ? 'international travel' : 'domestic trip');
+    }
+    if (typeof facts.passportExpiry === 'string') {
+      clauses.push(`passport valid until ${facts.passportExpiry}`);
+    }
+
+    if (clauses.length === 0) return pack.paraphrasedIntake;
+    return `${clauses.join(', ')}.`;
   }
 
-  // Merge extracted facts onto prevFacts only when comparing diff if prevFacts already held non-overlapping leaves,
-  // or compute pure extracted diff directly.
-  const mergedNext = { ...prevFacts, ...extractedFacts };
-  const diff = canonicalFactDiff(packId, prevFacts, mergedNext);
+  if (packId === 'sev1-postmortem') {
+    /** @type {string[]} */
+    const headParts = [];
+    if (typeof facts.incidentId === 'string') {
+      headParts.push(`SEV-1 ${facts.incidentId}`);
+    }
+    if (typeof facts.affectedService === 'string') {
+      headParts.push(`affected ${facts.affectedService}`);
+    }
+    if (typeof facts.impactSummary === 'string') {
+      headParts.push(`with ${facts.impactSummary}`);
+    }
+
+    /** @type {string[]} */
+    const segments = [];
+    if (headParts.length > 0) segments.push(headParts.join(' '));
+
+    if (typeof facts.detectionDelayMins === 'string') {
+      segments.push(`detection latency was ${paraphraseDuration(facts.detectionDelayMins)}`);
+    }
+    if (typeof facts.mitigationAction === 'string') {
+      const mit = facts.mitigationAction.startsWith('Rolled back ')
+        ? `rolled back ${facts.mitigationAction.slice('Rolled back '.length)}`
+        : `: ${facts.mitigationAction}`;
+      segments.push(`mitigation ${mit}`);
+    }
+    if (typeof facts.rootCauseCategory === 'string') {
+      segments.push(`root cause ${facts.rootCauseCategory}`);
+    }
+    if (typeof facts.customerDataExposed === 'boolean') {
+      segments.push(`customerDataExposed: ${String(facts.customerDataExposed)}`);
+    }
+    if (typeof facts.dpaNotification === 'string') {
+      segments.push(`DPA ${facts.dpaNotification}`);
+    }
+    if (typeof facts.securitySignoff === 'string') {
+      segments.push(`sign-off: ${facts.securitySignoff}`);
+    }
+
+    if (segments.length === 0) return pack.paraphrasedIntake;
+    return `${segments.join('; ')}.`;
+  }
+
+  if (packId === 'feature-launch') {
+    /** @type {string[]} */
+    const leadParts = [];
+    if (typeof facts.featureName === 'string' && typeof facts.owningTeam === 'string') {
+      leadParts.push(`Feature ${facts.featureName} from team ${facts.owningTeam}`);
+    } else if (typeof facts.owningTeam === 'string') {
+      leadParts.push(`From team ${facts.owningTeam}`);
+    }
+    if (typeof facts.targetRolloutPct === 'string') {
+      const num = facts.targetRolloutPct.replace(/%$/, '');
+      leadParts.push(`targeting ${num} percent rollout`);
+    }
+
+    /** @type {string[]} */
+    const segments = [];
+    if (leadParts.length > 0) segments.push(leadParts.join(' '));
+    if (typeof facts.telemetryMetric === 'string') {
+      segments.push(`telemetry ${facts.telemetryMetric}`);
+    }
+    if (typeof facts.rollbackTrigger === 'string') {
+      segments.push(`rollback on ${facts.rollbackTrigger}`);
+    }
+    if (typeof facts.collectsPii === 'boolean') {
+      segments.push(`collectsPii: ${String(facts.collectsPii)}`);
+    }
+    if (typeof facts.privacyReviewId === 'string') {
+      segments.push(`privacy review ${facts.privacyReviewId}`);
+    }
+    if (typeof facts.retentionPolicyDays === 'string') {
+      segments.push(`retention: ${facts.retentionPolicyDays} days`);
+    }
+
+    if (segments.length === 0) return pack.paraphrasedIntake;
+    return `${segments.join('; ')}.`;
+  }
+
+  return pack.paraphrasedIntake;
+}
+
+/**
+ * Compiles a live WebMCP (`navigator.modelContext`) tool definition and JSON Schema
+ * strictly from `solved.missingLeaves`, omitting every already-satisfied and conditional-inactive leaf.
+ *
+ * @param {import('./goal-solver.js').GoalPackInput} packIdOrPack
+ * @param {import('./goal-solver.js').GoalFrontierResult} solved
+ * @returns {import('./goal-solver.js').WebMcpToolSchema}
+ */
+export function compileFrontierWebMcpSchema(packIdOrPack, solved) {
+  const pack = getGoalPack(packIdOrPack);
+  const allLeafNodes = pack.nodes.filter((n) => n.kind === 'leaf');
+  const activeLeafCount = allLeafNodes.filter((n) => solved.activeNodes.includes(n.id)).length;
+
+  /** @type {Record<string, import('./goal-solver.js').WebMcpSchemaProperty>} */
+  const properties = {};
+  /** @type {string[]} */
+  const required = [];
+
+  for (const leafId of solved.missingLeaves) {
+    const node = pack.nodes.find((n) => n.id === leafId && n.kind === 'leaf');
+    if (!node) continue;
+
+    if (node.inputType === 'boolean') {
+      properties[node.id] = {
+        type: 'boolean',
+        title: node.label,
+        description: node.helpText,
+      };
+    } else if (node.inputType === 'select' && node.options?.length) {
+      properties[node.id] = {
+        type: 'string',
+        title: node.label,
+        description: node.helpText,
+        enum: [...node.options],
+      };
+    } else {
+      /** @type {import('./goal-solver.js').WebMcpSchemaProperty} */
+      const prop = {
+        type: 'string',
+        title: node.label,
+        description: node.helpText,
+        minLength: 1,
+      };
+      if (node.placeholder) {
+        prop.examples = [node.placeholder.replace(/^e\.g\.\s*/i, '')];
+      }
+      properties[node.id] = prop;
+    }
+
+    required.push(node.id);
+  }
+
+  const toolSlug = pack.id.replace(/[^a-z0-9]+/gi, '_');
+  const omittedFieldCount = Math.max(0, allLeafNodes.length - required.length);
 
   return {
-    extractedFacts,
-    canonicalFacts: diff.canonicalNext,
-    diff,
+    name: `supply_missing_${toolSlug}_facts`,
+    description: required.length > 0
+      ? `Supply only the ${required.length} unsatisfied frontier leaf input(s) for "${pack.title}": ${required.join(', ')}.`
+      : `All active leaf inputs for "${pack.title}" are already satisfied (0 missing frontier fields).`,
+    inputSchema: {
+      type: 'object',
+      properties,
+      required,
+      additionalProperties: false,
+    },
+    frontierMeta: {
+      packId: pack.id,
+      missingLeaves: [...solved.missingLeaves],
+      satisfiedLeaves: [...solved.satisfiedLeaves],
+      activeLeafCount,
+      staticLeafCount: allLeafNodes.length,
+      omittedFieldCount,
+    },
   };
 }

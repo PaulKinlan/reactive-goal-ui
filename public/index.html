@@ -17,11 +17,11 @@
         <span>reactive-goal-ui</span>
       </div>
       <nav class="topbar-links" aria-label="Primary references">
-        <a href="https://aifoc.us/latency/" target="_blank" rel="noopener">Essay: aifoc.us/latency</a>
-        <a href="https://aifoc.us/projects/" target="_blank" rel="noopener">aifoc.us/projects</a>
-        <a href="https://github.com/PaulKinlan/reactive-goal-ui" target="_blank" rel="noopener">GitHub: reactive-goal-ui</a>
-        <a href="https://github.com/PaulKinlan/reactive-prompt" target="_blank" rel="noopener">Prior art: reactive-prompt</a>
-        <a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener">Spec: Salsa Memoization</a>
+        <a href="https://aifoc.us/latency/" target="_blank" rel="noopener noreferrer">Essay: aifoc.us/latency</a>
+        <a href="https://aifoc.us/projects/" target="_blank" rel="noopener noreferrer">aifoc.us/projects</a>
+        <a href="https://github.com/PaulKinlan/reactive-goal-ui" target="_blank" rel="noopener noreferrer">GitHub: reactive-goal-ui</a>
+        <a href="https://github.com/PaulKinlan/reactive-prompt" target="_blank" rel="noopener noreferrer">Prior art: reactive-prompt</a>
+        <a href="https://salsa-rs.github.io/salsa/overview.html" target="_blank" rel="noopener noreferrer">Spec: Salsa Memoization</a>
       </nav>
     </div>
   </header>
@@ -157,6 +157,7 @@
               <button type="button" class="btn btn-sm" id="simple-dest-btn">Change Destination: Tokyo -&gt; Paris</button>
               <button type="button" class="btn btn-sm" id="simple-intl-btn">Toggle International &lt;-&gt; Domestic</button>
               <button type="button" class="btn btn-teal btn-sm" id="simple-pull-btn">Pull Ready Nodes</button>
+              <button type="button" class="btn btn-danger btn-sm" id="simple-noisy-btn">Simulate Noisy Extraction (Falsification)</button>
               <button type="button" class="btn btn-sm" id="simple-reset-btn">Reset Scenario</button>
             </div>
 
@@ -168,7 +169,8 @@
           </div>
 
           <div class="subcard">
-            <h3 class="subcard-title">3. Known Facts &amp; Selective Invalidation Diff</h3>
+            <h3 class="subcard-title">3. Known Facts, Provenance Pinning &amp; Invalidation Diff</h3>
+            <div class="conflict-banner" id="simple-conflict-banner" role="status" aria-live="polite" hidden></div>
             <div class="facts-grid" id="simple-facts-grid"></div>
 
             <div>
@@ -217,8 +219,9 @@
           </div>
 
           <div class="subcard">
-            <h3 class="subcard-title">Known Satisfied Leaves</h3>
-            <p class="field-help">Clearing, cycling, or toggling any satisfied leaf invalidates only its transitive downstream nodes.</p>
+            <h3 class="subcard-title">Known Satisfied Leaves &amp; Provenance</h3>
+            <p class="field-help">Clearing, cycling, pinning, or toggling any satisfied leaf tracks human provenance and invalidates only transitive downstream nodes.</p>
+            <div class="conflict-banner" id="complex-conflict-banner" role="status" aria-live="polite" hidden></div>
             <div class="facts-grid" id="complex-facts-grid"></div>
           </div>
         </div>
@@ -239,9 +242,9 @@
               <span class="badge badge-conditional-inactive">conditional-inactive</span>
             </div>
           </div>
-          <div class="dag-scroll" id="complex-dag-container"></div>
+          <div class="dag-board" id="complex-dag-container"></div>
           <div class="node-inspector" id="complex-node-inspector">
-            Select any node in the SVG tree to inspect its active prerequisites, dependents, and canonical signature.
+            Select any node in the dependency tree to inspect its active prerequisites, dependents, provenance, and canonical signature.
           </div>
         </div>
 
@@ -263,6 +266,19 @@
             <button type="button" class="btn btn-sm" id="clear-trace-btn">Clear Trace</button>
           </div>
           <pre class="code-view" tabindex="0"><code id="wire-trace-log"></code></pre>
+        </div>
+      </details>
+
+      <details class="wire-details" name="wire">
+        <summary class="wire-summary">
+          <span>Live WebMCP Tool JSON Schema (Derived from missingLeaves)</span>
+        </summary>
+        <div class="wire-body">
+          <div class="button-row">
+            <button type="button" class="btn btn-teal btn-sm" id="webmcp-sync-btn">Sync Tool to navigator.modelContext</button>
+            <span class="status-banner" id="webmcp-status">Checking navigator.modelContext availability...</span>
+          </div>
+          <pre class="code-view" tabindex="0"><code id="webmcp-schema-view" data-lang="json"></code></pre>
         </div>
       </details>
 
@@ -335,7 +351,7 @@ for (const nodeId of frontier.readyToPull) {
 &lt;button type="button" id="complex-extract-btn"&gt;Extract Known Facts&lt;/button&gt;
 &lt;form class="frontier-form" id="complex-frontier-form"&gt;&lt;/form&gt;
 &lt;div class="facts-grid" id="complex-facts-grid"&gt;&lt;/div&gt;
-&lt;div class="dag-scroll" id="complex-dag-container"&gt;&lt;/div&gt;
+&lt;div class="dag-board" id="complex-dag-container"&gt;&lt;/div&gt;
 &lt;div class="artifacts-grid" id="complex-artifacts-grid"&gt;&lt;/div&gt;
 
 // 2. GOAL_PACKS['book-trip'] Schema (verbatim from public/lib/goal-solver.js)
@@ -446,55 +462,94 @@ if (url.pathname === '/api/extract-facts') {
         </article>
       </div>
 
-      <div class="arch-diagram-wrap">
-        <svg class="arch-svg" viewBox="0 0 980 180" role="img" aria-labelledby="arch-diagram-title">
-          <title id="arch-diagram-title">Backward-chaining goal resolution flow diagram</title>
-          <defs>
-            <marker id="arch-arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#57534e" />
-            </marker>
-            <marker id="arch-cutoff-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
-            </marker>
-          </defs>
+      <figure class="diagram-card" aria-labelledby="arch-diagram-title">
+        <div class="arch-head">
+          <span class="arch-kicker">Architecture</span>
+          <span id="arch-diagram-title" class="arch-heading">Backward-chaining goal resolution &amp; early-cutoff pipeline</span>
+        </div>
 
-          <rect class="arch-box" x="14" y="24" width="160" height="72" rx="6" />
-          <text class="arch-title" x="26" y="48">1. Goal Schema</text>
-          <text class="arch-sub" x="26" y="66">Leaf inputs, predicates,</text>
-          <text class="arch-sub" x="26" y="81">derived prerequisite DAG</text>
+        <div class="arch-origin-zone">
+          <div class="arch-zone-label">Shared Pure ESM Solver (<code>public/lib/goal-solver.js</code>) &middot; Browser UI &amp; Edge Worker</div>
+          <div class="arch-flow">
+            <section class="arch-node arch-node-schema" aria-label="Stage 1: Goal Schema">
+              <span class="arch-node-tag">Stage 1</span>
+              <h3 class="arch-node-title">Goal Schema</h3>
+              <code class="arch-code-pill">GOAL_PACKS[packId]</code>
+              <p class="arch-note-muted">Leaf inputs, conditional predicates, and acyclic prerequisite DAG verified by cycle guard.</p>
+            </section>
 
-          <path class="arch-arrow" d="M 174 60 L 204 60" marker-end="url(#arch-arrow-head)" />
+            <div class="arch-connector" aria-hidden="true">
+              <span class="arch-edge-label">Diff</span>
+              <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
 
-          <rect class="arch-box-accent" x="206" y="24" width="174" height="72" rx="6" />
-          <text class="arch-title" x="218" y="48">2. Known Facts Diff</text>
-          <text class="arch-sub" x="218" y="66">Canonical normalization</text>
-          <text class="arch-sub" x="218" y="81">&amp; Salsa equality check</text>
+            <section class="arch-node arch-node-accent" aria-label="Stage 2: Known Facts Diff">
+              <span class="arch-node-tag">Stage 2</span>
+              <h3 class="arch-node-title">Known Facts Diff</h3>
+              <code class="arch-code-pill">canonicalFactDiff()</code>
+              <p class="arch-note-muted">Canonical normalization, extracted vs. human provenance pinning, and Salsa equality check.</p>
+            </section>
 
-          <path class="arch-arrow" d="M 380 60 L 410 60" marker-end="url(#arch-arrow-head)" />
+            <div class="arch-connector" aria-hidden="true">
+              <span class="arch-edge-label">Frontier</span>
+              <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
 
-          <rect class="arch-box" x="412" y="24" width="176" height="72" rx="6" />
-          <text class="arch-title" x="424" y="48">3. Missing Frontier</text>
-          <text class="arch-sub" x="424" y="66">DOM form generated only</text>
-          <text class="arch-sub" x="424" y="81">for unsatisfied active leaves</text>
+            <section class="arch-node" aria-label="Stage 3: Missing Frontier">
+              <span class="arch-node-tag">Stage 3</span>
+              <h3 class="arch-node-title">Missing Frontier</h3>
+              <code class="arch-code-pill">frontier.missingLeaves</code>
+              <p class="arch-note-muted">Minimal DOM form and live WebMCP JSON Schema generated strictly for active unsatisfied leaves.</p>
+            </section>
 
-          <path class="arch-arrow" d="M 588 60 L 618 60" marker-end="url(#arch-arrow-head)" />
+            <div class="arch-connector" aria-hidden="true">
+              <span class="arch-edge-label">Gate</span>
+              <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
 
-          <rect class="arch-box" x="620" y="24" width="164" height="72" rx="6" />
-          <text class="arch-title" x="632" y="48">4. Conditional Rules</text>
-          <text class="arch-sub" x="632" y="66">Predicates attach or prune</text>
-          <text class="arch-sub" x="632" y="81">sub-goals dynamically</text>
+            <section class="arch-node" aria-label="Stage 4: Conditional Rules">
+              <span class="arch-node-tag">Stage 4</span>
+              <h3 class="arch-node-title">Conditional Rules</h3>
+              <code class="arch-code-pill">node.when.fn(facts)</code>
+              <p class="arch-note-muted">Predicates attach or prune conditional sub-goals and evict deactivated cache entries.</p>
+            </section>
 
-          <path class="arch-arrow" d="M 784 60 L 814 60" marker-end="url(#arch-arrow-head)" />
+            <div class="arch-connector" aria-hidden="true">
+              <span class="arch-edge-label">Pull</span>
+              <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
 
-          <rect class="arch-box-ok" x="816" y="24" width="150" height="72" rx="6" />
-          <text class="arch-title" x="828" y="48">5. Pull &amp; Unlock</text>
-          <text class="arch-sub" x="828" y="66">Transitive invalidation &amp;</text>
-          <text class="arch-sub" x="828" y="81">NDJSON branch streams</text>
+            <section class="arch-node arch-node-allow" aria-label="Stage 5: Pull and Unlock">
+              <span class="arch-status arch-status-allow">HTTP 200 / 422</span>
+              <h3 class="arch-node-title">Pull &amp; Unlock</h3>
+              <code class="arch-code-pill arch-code-allow">POST /api/pull-goal-node</code>
+              <p class="arch-note-muted">Transitive signature invalidation and abort-aware NDJSON branch streams.</p>
+            </section>
+          </div>
+        </div>
 
-          <path class="arch-arrow-cutoff" d="M 293 96 L 293 142 L 891 142 L 891 96" marker-end="url(#arch-cutoff-head)" />
-          <text class="arch-sub" x="425" y="135">Early Cutoff: changedKeys === [] skips invalidation &amp; reuses cached derived nodes</text>
-        </svg>
-      </div>
+        <section class="arch-cutoff-bar" aria-label="Salsa early cutoff bypass">
+          <div class="arch-worker-head">
+            <h3 class="arch-worker-title">Early Cutoff Bypass: <code>changedKeys.length === 0</code></h3>
+            <span class="arch-cutoff-badge">0 Invalidations</span>
+          </div>
+          <p class="arch-worker-desc">
+            When paraphrased prose normalizes to identical canonical leaf values in Stage 2, the solver short-circuits directly to Stage 5 and reuses every cached derived memo without network pulls.
+          </p>
+        </section>
+
+        <figcaption>
+          Declarative backward-chaining pipeline shared identically across browser UI, Cloudflare Worker prerequisite gates, and Node tests.
+        </figcaption>
+      </figure>
 
       <div class="limits-grid" aria-label="Engineering tradeoffs">
         <div class="limits-col">

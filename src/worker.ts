@@ -1,10 +1,11 @@
 import {
   GOAL_PACKS,
+  GOAL_PACK_ORDER,
   extractFactsFromText,
   solveGoalFrontier,
   synthesizeDerivedArtifact,
 } from '../public/lib/goal-solver.js';
-import type { CacheEntry } from '../public/lib/goal-solver.d.ts';
+import type { CacheEntry, FactSource } from '../public/lib/goal-solver.d.ts';
 
 const DOCUMENT_CSP = [
   "default-src 'self'",
@@ -115,6 +116,15 @@ async function handleExtractFacts(request: Request): Promise<Response> {
   const prevFacts = (parsed.body.prevFacts && typeof parsed.body.prevFacts === 'object' && !Array.isArray(parsed.body.prevFacts))
     ? (parsed.body.prevFacts as Record<string, unknown>)
     : {};
+  const rawSources = (parsed.body.factSources && typeof parsed.body.factSources === 'object' && !Array.isArray(parsed.body.factSources))
+    ? (parsed.body.factSources as Record<string, unknown>)
+    : {};
+  const factSources: Record<string, FactSource> = {};
+  for (const [k, v] of Object.entries(rawSources)) {
+    if (v === 'extracted' || v === 'human') {
+      factSources[k] = v;
+    }
+  }
   const cache = (parsed.body.cache && typeof parsed.body.cache === 'object' && !Array.isArray(parsed.body.cache))
     ? (parsed.body.cache as Record<string, CacheEntry>)
     : {};
@@ -127,7 +137,7 @@ async function handleExtractFacts(request: Request): Promise<Response> {
   }
 
   const started = performance.now();
-  const extraction = extractFactsFromText(packId, text, prevFacts);
+  const extraction = extractFactsFromText(packId, text, prevFacts, factSources);
   const frontier = solveGoalFrontier(packId, extraction.canonicalFacts, cache, extraction.diff.changedKeys);
   const durationMs = Number((performance.now() - started).toFixed(2));
 
@@ -136,6 +146,9 @@ async function handleExtractFacts(request: Request): Promise<Response> {
     extractor: 'worker-deterministic',
     extractedFacts: extraction.extractedFacts,
     canonicalFacts: extraction.canonicalFacts,
+    factSources: extraction.factSources,
+    conflicts: extraction.conflicts,
+    clearedKeys: extraction.clearedKeys,
     diff: extraction.diff,
     frontierSummary: {
       missingLeaves: frontier.missingLeaves,
@@ -313,6 +326,18 @@ export default {
     const url = new URL(request.url);
 
     try {
+      if (url.pathname === '/api/health') {
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          return jsonResponse({ error: 'Method not allowed. Use GET.' }, 405);
+        }
+        return jsonResponse({
+          ok: true,
+          service: 'reactive-goal-ui',
+          packs: GOAL_PACK_ORDER,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
       if (url.pathname === '/api/extract-facts') {
         if (request.method !== 'POST') {
           return jsonResponse({ error: 'Method not allowed. Use POST.' }, 405);
@@ -344,6 +369,9 @@ export default {
       const staticResponse = await env.ASSETS.fetch(request);
       const headers = new Headers(staticResponse.headers);
       headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+      headers.set('Permissions-Policy', 'camera=(), geolocation=(), microphone=()');
+      headers.delete('X-Frame-Options');
       if (isNoCacheStaticAsset(url.pathname)) {
         headers.set('Cache-Control', 'no-cache');
       }

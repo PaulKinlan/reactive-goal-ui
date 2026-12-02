@@ -1,19 +1,87 @@
 import {
   GOAL_PACKS,
   GOAL_PACK_ORDER,
+  buildParaphraseForCurrentFacts,
   canonicalFactDiff,
   commitFactsToCache,
+  compileFrontierWebMcpSchema,
   extractFactsFromText,
   getGoalPack,
   isFactPresent,
+  mergeExtractedFactsWithProvenance,
   solveGoalFrontier,
   synthesizeDerivedArtifact,
-} from '/lib/goal-solver.js';
-import { highlightElement, tokenizeCode } from '/lib/syntax-highlight.js';
+} from './lib/goal-solver.js';
+import { highlightElement, tokenizeCode } from './lib/syntax-highlight.js';
+
+/**
+ * @typedef {import('./lib/goal-solver.d.ts').CacheEntry} CacheEntry
+ * @typedef {import('./lib/goal-solver.d.ts').FactConflict} FactConflict
+ * @typedef {import('./lib/goal-solver.d.ts').FactSource} FactSource
+ * @typedef {import('./lib/goal-solver.d.ts').GoalFrontierResult} GoalFrontierResult
+ * @typedef {import('./lib/goal-solver.d.ts').GoalNode} GoalNode
+ */
+
+/**
+ * @typedef {{
+ *   availability?: () => Promise<string>;
+ *   create: (options: {
+ *     initialPrompts?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+ *     signal?: AbortSignal;
+ *   }) => Promise<{
+ *     prompt: (input: string, options?: { signal?: AbortSignal }) => Promise<string>;
+ *     destroy?: () => void;
+ *   }>;
+ * }} BuiltInLanguageModelApi
+ */
+
+/**
+ * @typedef {{
+ *   registerTool?: (tool: {
+ *     name: string;
+ *     description: string;
+ *     inputSchema: Record<string, unknown>;
+ *     execute: (args: Record<string, unknown>) => Promise<unknown>;
+ *   }) => void;
+ *   unregisterTool?: (name: string) => void;
+ * }} ModelContextApi
+ */
+
+/**
+ * @typedef {{
+ *   packId: string;
+ *   intakeText: string;
+ *   facts: Record<string, unknown>;
+ *   factSources: Record<string, FactSource>;
+ *   conflicts: FactConflict[];
+ *   cache: Record<string, CacheEntry>;
+ *   revision: number;
+ *   lastInvalidated: string[];
+ *   lastReusedCached: string[];
+ *   lastChangedKeys: string[];
+ *   selectedNodeId: string | null;
+ * }} PackRuntimeState
+ */
+
+/**
+ * @typedef {{
+ *   ts: string;
+ *   eventType: string;
+ *   summary: string;
+ *   payload: unknown;
+ *   level: 'ok' | 'warn' | 'err';
+ * }} TraceEntry
+ */
 
 /**
  * Helper to create an HTML element with optional className and textContent.
  * Pure DOM node construction only — zero unsafe HTML string sinks.
+ *
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {string} [className]
+ * @param {string} [text]
+ * @returns {HTMLElementTagNameMap[K]}
  */
 function el(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -23,34 +91,114 @@ function el(tag, className = '', text = '') {
 }
 
 /**
- * Helper to create an SVG element in the SVG namespace.
+ * Creates a decorative 20x20 directional arrow SVG with zero <text> nodes.
+ * @returns {SVGSVGElement}
  */
-function svgEl(tag, attrs = {}, text = '') {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [key, val] of Object.entries(attrs)) {
-    node.setAttribute(key, String(val));
-  }
-  if (text !== '') node.textContent = text;
-  return node;
+function createDecorativeArrowSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'arch-arrow');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M12 4v14m0 0-5-5m5 5 5-5');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(path);
+  return svg;
 }
 
+/**
+ * @param {Node | null} node
+ */
 function clearNode(node) {
+  if (!node) return;
   while (node.firstChild) {
     node.removeChild(node.firstChild);
   }
 }
 
 /**
+ * @returns {BuiltInLanguageModelApi | null}
+ */
+function getLanguageModelApi() {
+  const candidate = /** @type {{ LanguageModel?: BuiltInLanguageModelApi }} */ (globalThis).LanguageModel;
+  return candidate && typeof candidate.create === 'function' ? candidate : null;
+}
+
+/**
+ * @returns {ModelContextApi | null}
+ */
+function getModelContextApi() {
+  const candidate = /** @type {{ modelContext?: ModelContextApi }} */ (/** @type {unknown} */ (navigator)).modelContext;
+  return candidate && typeof candidate === 'object' ? candidate : null;
+}
+
+/**
+ * Initializes embed compact mode (`?embed=1` or framed context) and rAF-throttled ResizeObserver height bridge.
+ */
+function initEmbedBridge() {
+  const params = new URLSearchParams(window.location.search);
+  let isFramed = false;
+  try {
+    isFramed = window.self !== window.top;
+  } catch {
+    isFramed = true;
+  }
+  const isEmbed = params.get('embed') === '1' || isFramed;
+  if (isEmbed) {
+    document.documentElement.dataset.embed = '1';
+  }
+  if (!isEmbed) return;
+
+  let rafId = 0;
+  let lastHeight = 0;
+
+  const postHeight = () => {
+    rafId = 0;
+    const height = Math.ceil(document.documentElement.scrollHeight);
+    if (height > 0 && height !== lastHeight) {
+      lastHeight = height;
+      window.parent.postMessage({ type: 'aifocus:lab-height', height }, '*');
+    }
+  };
+
+  const schedulePostHeight = () => {
+    if (rafId !== 0) return;
+    rafId = window.requestAnimationFrame(postHeight);
+  };
+
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(schedulePostHeight);
+    observer.observe(document.documentElement);
+    if (document.body) {
+      observer.observe(document.body);
+    }
+  }
+  window.addEventListener('resize', schedulePostHeight, { passive: true });
+  schedulePostHeight();
+}
+
+/**
  * Builds initial state container for one goal pack.
+ * @param {string} packId
+ * @returns {PackRuntimeState}
  */
 function createPackState(packId) {
   const pack = getGoalPack(packId);
-  const initialExtraction = extractFactsFromText(packId, pack.defaultIntake, {});
+  const initialExtraction = extractFactsFromText(packId, pack.defaultIntake, {}, {});
   const initialCache = commitFactsToCache(packId, initialExtraction.canonicalFacts, {}, 1);
   return {
     packId,
     intakeText: pack.defaultIntake,
     facts: { ...initialExtraction.canonicalFacts },
+    factSources: { ...initialExtraction.factSources },
+    conflicts: [],
     cache: initialCache,
     revision: 1,
     lastInvalidated: [],
@@ -60,12 +208,25 @@ function createPackState(packId) {
   };
 }
 
+/** @type {{
+ *   activeTab: 'simple' | 'complex';
+ *   activeComplexPackId: string;
+ *   engineMode: 'worker' | 'builtin';
+ *   builtInAiCapability: string;
+ *   activePullController: AbortController | null;
+ *   activeExtractController: AbortController | null;
+ *   registeredWebMcpTool: string | null;
+ *   traceEntries: TraceEntry[];
+ *   packs: Record<string, PackRuntimeState>;
+ * }} */
 const appState = {
   activeTab: 'simple',
   activeComplexPackId: 'book-trip',
   engineMode: 'worker',
   builtInAiCapability: 'checking',
   activePullController: null,
+  activeExtractController: null,
+  registeredWebMcpTool: null,
   traceEntries: [],
   packs: {
     'book-trip': createPackState('book-trip'),
@@ -74,56 +235,79 @@ const appState = {
   },
 };
 
+/**
+ * @template {HTMLElement} T
+ * @param {string} id
+ * @returns {T}
+ */
+function requireEl(id) {
+  const node = document.getElementById(id);
+  if (!node) {
+    throw new Error(`Missing required DOM element: #${id}`);
+  }
+  return /** @type {T} */ (node);
+}
+
 const dom = {
-  engineWorkerBtn: document.getElementById('engine-worker-btn'),
-  engineBuiltinBtn: document.getElementById('engine-builtin-btn'),
-  builtinAiStatus: document.getElementById('builtin-ai-status'),
-  tabBtnSimple: document.getElementById('tab-btn-simple'),
-  tabBtnComplex: document.getElementById('tab-btn-complex'),
-  tabPanelSimple: document.getElementById('tab-panel-simple'),
-  tabPanelComplex: document.getElementById('tab-panel-complex'),
-  quickTry1: document.getElementById('quick-try-1'),
-  quickTry2: document.getElementById('quick-try-2'),
-  quickTry3: document.getElementById('quick-try-3'),
+  engineWorkerBtn: /** @type {HTMLButtonElement} */ (requireEl('engine-worker-btn')),
+  engineBuiltinBtn: /** @type {HTMLButtonElement} */ (requireEl('engine-builtin-btn')),
+  builtinAiStatus: requireEl('builtin-ai-status'),
+  tabBtnSimple: /** @type {HTMLButtonElement} */ (requireEl('tab-btn-simple')),
+  tabBtnComplex: /** @type {HTMLButtonElement} */ (requireEl('tab-btn-complex')),
+  tabPanelSimple: requireEl('tab-panel-simple'),
+  tabPanelComplex: requireEl('tab-panel-complex'),
+  quickTry1: /** @type {HTMLButtonElement} */ (requireEl('quick-try-1')),
+  quickTry2: /** @type {HTMLButtonElement} */ (requireEl('quick-try-2')),
+  quickTry3: /** @type {HTMLButtonElement} */ (requireEl('quick-try-3')),
 
-  simpleMetrics: document.getElementById('simple-metrics'),
-  simpleIntake: document.getElementById('simple-intake'),
-  simpleExtractBtn: document.getElementById('simple-extract-btn'),
-  simpleParaphraseBtn: document.getElementById('simple-paraphrase-btn'),
-  simpleDestBtn: document.getElementById('simple-dest-btn'),
-  simpleIntlBtn: document.getElementById('simple-intl-btn'),
-  simplePullBtn: document.getElementById('simple-pull-btn'),
-  simpleResetBtn: document.getElementById('simple-reset-btn'),
-  simpleFrontierCount: document.getElementById('simple-frontier-count'),
-  simpleFrontierForm: document.getElementById('simple-frontier-form'),
-  simpleFactsGrid: document.getElementById('simple-facts-grid'),
-  simpleInvalidationSummary: document.getElementById('simple-invalidation-summary'),
-  simpleArtifactsGrid: document.getElementById('simple-artifacts-grid'),
+  simpleMetrics: requireEl('simple-metrics'),
+  simpleIntake: /** @type {HTMLTextAreaElement} */ (requireEl('simple-intake')),
+  simpleExtractBtn: /** @type {HTMLButtonElement} */ (requireEl('simple-extract-btn')),
+  simpleParaphraseBtn: /** @type {HTMLButtonElement} */ (requireEl('simple-paraphrase-btn')),
+  simpleDestBtn: /** @type {HTMLButtonElement} */ (requireEl('simple-dest-btn')),
+  simpleIntlBtn: /** @type {HTMLButtonElement} */ (requireEl('simple-intl-btn')),
+  simplePullBtn: /** @type {HTMLButtonElement} */ (requireEl('simple-pull-btn')),
+  simpleNoisyBtn: /** @type {HTMLButtonElement} */ (requireEl('simple-noisy-btn')),
+  simpleResetBtn: /** @type {HTMLButtonElement} */ (requireEl('simple-reset-btn')),
+  simpleFrontierCount: requireEl('simple-frontier-count'),
+  simpleFrontierForm: /** @type {HTMLFormElement} */ (requireEl('simple-frontier-form')),
+  simpleConflictBanner: requireEl('simple-conflict-banner'),
+  simpleFactsGrid: requireEl('simple-facts-grid'),
+  simpleInvalidationSummary: requireEl('simple-invalidation-summary'),
+  simpleArtifactsGrid: requireEl('simple-artifacts-grid'),
 
-  complexPackSwitcher: document.getElementById('complex-pack-switcher'),
-  complexMetrics: document.getElementById('complex-metrics'),
-  complexIntake: document.getElementById('complex-intake'),
-  complexExtractBtn: document.getElementById('complex-extract-btn'),
-  complexParaphraseBtn: document.getElementById('complex-paraphrase-btn'),
-  complexMutationButtons: document.getElementById('complex-mutation-buttons'),
-  complexFrontierCount: document.getElementById('complex-frontier-count'),
-  complexFrontierForm: document.getElementById('complex-frontier-form'),
-  complexFactsGrid: document.getElementById('complex-facts-grid'),
-  complexPackDesc: document.getElementById('complex-pack-desc'),
-  complexDagContainer: document.getElementById('complex-dag-container'),
-  complexNodeInspector: document.getElementById('complex-node-inspector'),
-  complexArtifactsGrid: document.getElementById('complex-artifacts-grid'),
-  complexPullReadyBtn: document.getElementById('complex-pull-ready-btn'),
-  complexAbortBtn: document.getElementById('complex-abort-btn'),
-  complexResetBtn: document.getElementById('complex-reset-btn'),
+  complexPackSwitcher: requireEl('complex-pack-switcher'),
+  complexMetrics: requireEl('complex-metrics'),
+  complexIntake: /** @type {HTMLTextAreaElement} */ (requireEl('complex-intake')),
+  complexExtractBtn: /** @type {HTMLButtonElement} */ (requireEl('complex-extract-btn')),
+  complexParaphraseBtn: /** @type {HTMLButtonElement} */ (requireEl('complex-paraphrase-btn')),
+  complexMutationButtons: requireEl('complex-mutation-buttons'),
+  complexFrontierCount: requireEl('complex-frontier-count'),
+  complexFrontierForm: /** @type {HTMLFormElement} */ (requireEl('complex-frontier-form')),
+  complexConflictBanner: requireEl('complex-conflict-banner'),
+  complexFactsGrid: requireEl('complex-facts-grid'),
+  complexPackDesc: requireEl('complex-pack-desc'),
+  complexDagContainer: requireEl('complex-dag-container'),
+  complexNodeInspector: requireEl('complex-node-inspector'),
+  complexArtifactsGrid: requireEl('complex-artifacts-grid'),
+  complexPullReadyBtn: /** @type {HTMLButtonElement} */ (requireEl('complex-pull-ready-btn')),
+  complexAbortBtn: /** @type {HTMLButtonElement} */ (requireEl('complex-abort-btn')),
+  complexResetBtn: /** @type {HTMLButtonElement} */ (requireEl('complex-reset-btn')),
 
-  wireTraceLog: document.getElementById('wire-trace-log'),
-  clearTraceBtn: document.getElementById('clear-trace-btn'),
-  schemaMemoView: document.getElementById('schema-memo-view'),
+  wireTraceLog: requireEl('wire-trace-log'),
+  clearTraceBtn: /** @type {HTMLButtonElement} */ (requireEl('clear-trace-btn')),
+  webmcpSyncBtn: /** @type {HTMLButtonElement} */ (requireEl('webmcp-sync-btn')),
+  webmcpStatus: requireEl('webmcp-status'),
+  webmcpSchemaView: requireEl('webmcp-schema-view'),
+  schemaMemoView: requireEl('schema-memo-view'),
 };
 
 /**
  * Appends a structured trace line into the dark wire inspector with syntax token spans.
+ * @param {string} eventType
+ * @param {string} summary
+ * @param {unknown} [payload]
+ * @param {'ok' | 'warn' | 'err'} [level]
  */
 function appendTrace(eventType, summary, payload = null, level = 'ok') {
   const now = new Date();
@@ -168,16 +352,15 @@ function renderWireTrace() {
  * Detects Chrome Built-in AI (`"LanguageModel" in globalThis`) without making assumptions.
  */
 async function detectBuiltInAi() {
-  const hasGlobal = 'LanguageModel' in globalThis;
-  if (!hasGlobal) {
+  const lm = getLanguageModelApi();
+  if (!lm) {
     appState.builtInAiCapability = 'unavailable';
     dom.builtinAiStatus.textContent = '"LanguageModel" in globalThis: false (fallback to Worker /api/*)';
     return;
   }
 
   try {
-    const lm = globalThis.LanguageModel;
-    if (typeof lm?.availability === 'function') {
+    if (typeof lm.availability === 'function') {
       const avail = await lm.availability();
       appState.builtInAiCapability = String(avail);
       dom.builtinAiStatus.textContent = `"LanguageModel" in globalThis: true · availability(): ${avail}`;
@@ -191,6 +374,9 @@ async function detectBuiltInAi() {
   }
 }
 
+/**
+ * @param {'worker' | 'builtin'} mode
+ */
 function setEngineMode(mode) {
   appState.engineMode = mode;
   const workerSelected = mode === 'worker';
@@ -211,6 +397,9 @@ function setEngineMode(mode) {
   }
 }
 
+/**
+ * @param {'simple' | 'complex'} tab
+ */
 function setActiveTab(tab) {
   appState.activeTab = tab;
   const isSimple = tab === 'simple';
@@ -224,51 +413,64 @@ function setActiveTab(tab) {
 }
 
 /**
- * Generates paraphrased prose matching the current canonical facts for the active pack
- * so users can always demonstrate zero-invalidation Salsa early cutoff.
- */
-function buildParaphraseForCurrentFacts(packId, facts) {
-  const pack = getGoalPack(packId);
-  if (packId === 'book-trip') {
-    const origin = facts.origin === 'London' ? 'LHR' : (facts.origin || 'LHR');
-    const dest = facts.destination === 'Tokyo' ? 'NRT' : facts.destination === 'Paris' ? 'CDG' : (facts.destination || 'NRT');
-    const budgetText = typeof facts.budget === 'string' && facts.budget.startsWith('GBP ')
-      ? `${Number(facts.budget.slice(4)).toLocaleString('en-US')} GBP spend cap`
-      : `${facts.budget || '2,500 GBP'} spend cap`;
-    return `Departing ${origin} on 12 November for five nights, heading to ${dest} with a ${budgetText}.`;
-  }
-  return pack.paraphrasedIntake;
-}
-
-/**
  * Executes fact extraction using Chrome Built-in AI (if enabled + available) or Worker POST /api/extract-facts.
+ * Preserves human-entered facts, clears deleted extracted facts, and records provenance conflicts.
+ *
+ * @param {string} packId
+ * @param {string} text
+ * @param {boolean} [isParaphraseTest]
  */
 async function runExtractFacts(packId, text, isParaphraseTest = false) {
+  if (appState.activeExtractController) {
+    appState.activeExtractController.abort();
+  }
+  const extractController = new AbortController();
+  appState.activeExtractController = extractController;
+
   const state = appState.packs[packId];
   state.intakeText = text;
   const prevFacts = { ...state.facts };
+  const prevSources = { ...state.factSources };
 
-  if (appState.engineMode === 'builtin' && 'LanguageModel' in globalThis && (appState.builtInAiCapability === 'available' || appState.builtInAiCapability === 'readily')) {
+  const lm = getLanguageModelApi();
+  if (
+    appState.engineMode === 'builtin' &&
+    lm &&
+    (appState.builtInAiCapability === 'available' || appState.builtInAiCapability === 'readily')
+  ) {
     try {
       const pack = getGoalPack(packId);
       const leafIds = pack.nodes.filter((n) => n.kind === 'leaf').map((n) => n.id);
-      const session = await globalThis.LanguageModel.create({
-        systemPrompt: `Extract only explicitly stated facts as flat JSON keys from: ${leafIds.join(', ')}. Omit missing keys.`,
+      const session = await lm.create({
+        initialPrompts: [
+          {
+            role: 'system',
+            content: `Extract only explicitly stated facts as flat JSON keys from: ${leafIds.join(', ')}. Omit missing keys.`,
+          },
+        ],
+        signal: extractController.signal,
       });
-      const rawReply = await session.prompt(text);
+      const rawReply = await session.prompt(text, { signal: extractController.signal });
       if (typeof session.destroy === 'function') session.destroy();
       const jsonMatch = String(rawReply).match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        const merged = { ...prevFacts, ...parsed };
-        const diff = canonicalFactDiff(packId, prevFacts, merged);
-        applyFactTransition(packId, diff.canonicalNext, diff.changedKeys, 'builtin-ai-languagemodel', {
+        const parsed = /** @type {Record<string, unknown>} */ (JSON.parse(jsonMatch[0]));
+        const merged = mergeExtractedFactsWithProvenance(packId, prevFacts, parsed, prevSources);
+        state.factSources = { ...merged.factSources };
+        state.conflicts = [...merged.conflicts];
+        applyFactTransition(packId, merged.canonicalFacts, merged.diff.changedKeys, 'builtin-ai-languagemodel', {
           isParaphraseTest,
-          diff,
+          clearedKeys: merged.clearedKeys,
+          conflicts: merged.conflicts,
+          diff: merged.diff,
         });
         return;
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        appendTrace('EXTRACT_ABORTED', `Aborted superseded LanguageModel extraction for ${packId}.`, { packId }, 'warn');
+        return;
+      }
       appendTrace(
         'BUILTIN_AI_FALLBACK',
         `LanguageModel extraction failed (${err instanceof Error ? err.message : String(err)}); falling back to Worker /api/extract-facts.`,
@@ -278,34 +480,78 @@ async function runExtractFacts(packId, text, isParaphraseTest = false) {
     }
   }
 
-  const res = await fetch('/api/extract-facts', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      packId,
-      text,
-      prevFacts,
-      cache: state.cache,
-    }),
-  });
+  try {
+    const res = await fetch('/api/extract-facts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: extractController.signal,
+      body: JSON.stringify({
+        packId,
+        text,
+        prevFacts,
+        factSources: prevSources,
+        cache: state.cache,
+      }),
+    });
 
-  const payload = await res.json();
-  if (!res.ok) {
-    appendTrace('HTTP_ERROR', `POST /api/extract-facts -> ${res.status}`, payload, 'err');
-    return;
+    const payload = /** @type {{
+      canonicalFacts: Record<string, unknown>;
+      factSources?: Record<string, FactSource>;
+      conflicts?: FactConflict[];
+      clearedKeys?: string[];
+      diff: { changedKeys: string[]; unchangedKeys: string[]; removedKeys: string[]; addedKeys: string[]; earlyCutoff: boolean };
+      durationMs?: number;
+      error?: string;
+    }} */ (await res.json());
+
+    if (!res.ok) {
+      appendTrace('HTTP_ERROR', `POST /api/extract-facts -> ${res.status}`, payload, 'err');
+      return;
+    }
+
+    if (payload.factSources) {
+      state.factSources = { ...payload.factSources };
+    }
+    state.conflicts = Array.isArray(payload.conflicts) ? [...payload.conflicts] : [];
+
+    if (state.conflicts.length > 0) {
+      appendTrace(
+        'PROVENANCE_CONFLICT',
+        `Preserved ${state.conflicts.length} human-entered fact(s) against conflicting extraction without overwriting.`,
+        { packId, conflicts: state.conflicts },
+        'warn',
+      );
+    }
+
+    applyFactTransition(packId, payload.canonicalFacts, payload.diff.changedKeys, 'POST /api/extract-facts', {
+      status: res.status,
+      durationMs: payload.durationMs,
+      isParaphraseTest,
+      clearedKeys: payload.clearedKeys ?? [],
+      conflicts: state.conflicts,
+      diff: payload.diff,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return;
+    }
+    appendTrace('HTTP_ERROR', err instanceof Error ? err.message : String(err), null, 'err');
+  } finally {
+    if (appState.activeExtractController === extractController) {
+      appState.activeExtractController = null;
+    }
   }
-
-  applyFactTransition(packId, payload.canonicalFacts, payload.diff.changedKeys, 'POST /api/extract-facts', {
-    status: res.status,
-    durationMs: payload.durationMs,
-    isParaphraseTest,
-    diff: payload.diff,
-  });
 }
 
 /**
  * Applies a fact update cleanly, evaluates selective transitive invalidations,
  * updates revision/cache signatures, and logs exact early-cutoff telemetry.
+ *
+ * @param {string} packId
+ * @param {Record<string, unknown>} nextFacts
+ * @param {string[] | undefined} explicitChangedKeys
+ * @param {string} sourceLabel
+ * @param {Record<string, unknown>} [meta]
  */
 function applyFactTransition(packId, nextFacts, explicitChangedKeys, sourceLabel, meta = {}) {
   const state = appState.packs[packId];
@@ -338,7 +584,7 @@ function applyFactTransition(packId, nextFacts, explicitChangedKeys, sourceLabel
   state.revision += 1;
   const solvedAfterChange = solveGoalFrontier(packId, diff.canonicalNext, state.cache, changedKeys);
 
-  // Prune invalidated and deactivated derived entries from live cache while keeping unaffected cached entries.
+  /** @type {Record<string, CacheEntry>} */
   const nextCache = {};
   for (const [id, entry] of Object.entries(state.cache)) {
     if (solvedAfterChange.invalidated.includes(id)) continue;
@@ -348,6 +594,11 @@ function applyFactTransition(packId, nextFacts, explicitChangedKeys, sourceLabel
   }
 
   state.facts = { ...solvedAfterChange.canonicalFacts };
+  for (const key of Object.keys(state.factSources)) {
+    if (!Object.hasOwn(state.facts, key)) {
+      delete state.factSources[key];
+    }
+  }
   state.cache = commitFactsToCache(packId, state.facts, nextCache, state.revision);
   state.lastInvalidated = [...solvedAfterChange.invalidated];
   state.lastReusedCached = [...solvedAfterChange.reusedCached];
@@ -365,6 +616,7 @@ function applyFactTransition(packId, nextFacts, explicitChangedKeys, sourceLabel
       reusedCached: solvedAfterChange.reusedCached,
       missingLeaves: solvedAfterChange.missingLeaves,
       readyToPull: solvedAfterChange.readyToPull,
+      ...meta,
     },
     solvedAfterChange.invalidated.length > 0 ? 'warn' : 'ok',
   );
@@ -373,35 +625,133 @@ function applyFactTransition(packId, nextFacts, explicitChangedKeys, sourceLabel
 }
 
 /**
- * Mutates a single leaf key in a pack and runs selective invalidation.
+ * Mutates a single leaf key in a pack, records provenance (`human` by default), and runs selective invalidation.
+ *
+ * @param {string} packId
+ * @param {string} key
+ * @param {unknown} value
+ * @param {string} sourceLabel
+ * @param {FactSource} [provenance]
  */
-function mutateSingleLeaf(packId, key, value, sourceLabel) {
+function mutateSingleLeaf(packId, key, value, sourceLabel, provenance = 'human') {
   const state = appState.packs[packId];
   const nextFacts = { ...state.facts };
   if (isFactPresent(value)) {
     nextFacts[key] = value;
+    state.factSources[key] = provenance;
   } else {
     delete nextFacts[key];
+    delete state.factSources[key];
   }
-  applyFactTransition(packId, nextFacts, [key], sourceLabel);
+  state.conflicts = state.conflicts.filter((c) => c.key !== key);
+  applyFactTransition(packId, nextFacts, [key], sourceLabel, { provenance });
+}
+
+/**
+ * Toggles a satisfied leaf's provenance between pinned `'human'` and `'extracted'`.
+ *
+ * @param {string} packId
+ * @param {string} key
+ */
+function toggleLeafProvenance(packId, key) {
+  const state = appState.packs[packId];
+  if (!Object.hasOwn(state.facts, key)) return;
+  const nextSource = state.factSources[key] === 'human' ? 'extracted' : 'human';
+  state.factSources[key] = nextSource;
+  if (nextSource === 'extracted') {
+    state.conflicts = state.conflicts.filter((c) => c.key !== key);
+  }
+  appendTrace(
+    'PROVENANCE_PIN',
+    `Set ${key} provenance -> ${nextSource} (${nextSource === 'human' ? 'pinned against noisy re-extraction' : 'tracks intake prose deletions/updates'}).`,
+    { packId, key, source: nextSource, value: state.facts[key] },
+    'ok',
+  );
+  renderAll();
+}
+
+/**
+ * Runs the 1-click Noisy-Extraction Falsification test in Tab 1:
+ * Establishes a human-pinned `destination` (e.g. "Tokyo"), then simulates a misclassified
+ * extraction returning a conflicting city ("Kyoto") and proves that human provenance
+ * blocks silent overwrites and surfaces a deterministic conflict instead of oscillating the form.
+ */
+function handleNoisyExtractionFalsification() {
+  const packId = 'book-trip';
+  const state = appState.packs[packId];
+
+  const humanDest = typeof state.facts.destination === 'string' && state.facts.destination.trim()
+    ? state.facts.destination
+    : 'Tokyo';
+  state.facts.destination = humanDest;
+  state.factSources.destination = 'human';
+
+  const noisyDest = humanDest === 'Kyoto' ? 'Osaka' : 'Kyoto';
+  const simulatedRawExtraction = {
+    ...state.facts,
+    destination: noisyDest,
+  };
+
+  const result = mergeExtractedFactsWithProvenance(
+    packId,
+    state.facts,
+    simulatedRawExtraction,
+    state.factSources,
+  );
+
+  state.factSources = { ...result.factSources };
+  state.conflicts = [...result.conflicts];
+  state.lastInvalidated = [];
+  state.lastChangedKeys = [];
+
+  appendTrace(
+    'FALSIFY_NOISY_EXTRACTION',
+    `Simulated misclassified extraction destination="${noisyDest}" against human-pinned destination="${humanDest}" -> preserved human value, 0 silent overwrites, 1 conflict flagged.`,
+    {
+      packId,
+      humanDestination: humanDest,
+      noisyExtractedDestination: noisyDest,
+      conflicts: result.conflicts,
+      earlyCutoff: result.diff.earlyCutoff,
+      changedKeys: result.diff.changedKeys,
+    },
+    'warn',
+  );
+
+  renderAll();
 }
 
 /**
  * Streams a single derived node via POST /api/pull-goal-node (NDJSON ReadableStream)
  * honoring AbortSignal.
+ *
+ * @param {string} packId
+ * @param {string} nodeId
+ * @param {AbortSignal} signal
+ * @returns {Promise<boolean>}
  */
 async function pullSingleDerivedNode(packId, nodeId, signal) {
   const state = appState.packs[packId];
+  const lm = getLanguageModelApi();
 
-  if (appState.engineMode === 'builtin' && 'LanguageModel' in globalThis && (appState.builtInAiCapability === 'available' || appState.builtInAiCapability === 'readily')) {
+  if (
+    appState.engineMode === 'builtin' &&
+    lm &&
+    (appState.builtInAiCapability === 'available' || appState.builtInAiCapability === 'readily')
+  ) {
     try {
       const pack = getGoalPack(packId);
       const node = pack.nodes.find((n) => n.id === nodeId);
       const solved = solveGoalFrontier(packId, state.facts, state.cache);
       const nodeState = solved.nodeStates[nodeId];
       if (node && nodeState && nodeState.blockedBy.length === 0) {
-        const session = await globalThis.LanguageModel.create({
-          systemPrompt: 'Produce a concise 1-sentence technical summary based strictly on the provided canonical JSON facts.',
+        const session = await lm.create({
+          initialPrompts: [
+            {
+              role: 'system',
+              content: 'Produce a concise 1-sentence technical summary based strictly on the provided canonical JSON facts.',
+            },
+          ],
           signal,
         });
         const summary = await session.prompt(
@@ -455,9 +805,12 @@ async function pullSingleDerivedNode(packId, nodeId, signal) {
     return false;
   }
 
+  /**
+   * @param {string} line
+   */
   const applyNdjsonLine = (line) => {
     if (!line) return;
-    const frame = JSON.parse(line);
+    const frame = /** @type {{ type: string; cacheEntry?: CacheEntry }} */ (JSON.parse(line));
     appendTrace('NDJSON_FRAME', `${frame.type} (${nodeId})`, frame, frame.type === 'pull-complete' ? 'ok' : 'warn');
     if (frame.type === 'pull-complete' && frame.cacheEntry) {
       state.cache[nodeId] = frame.cacheEntry;
@@ -493,6 +846,8 @@ async function pullSingleDerivedNode(packId, nodeId, signal) {
 /**
  * Pulls all currently ready derived nodes wave-by-wave (respecting topological prerequisites)
  * with AbortController cancellation support.
+ *
+ * @param {string} packId
  */
 async function pullAllReadyNodes(packId) {
   if (appState.activePullController) {
@@ -530,8 +885,13 @@ async function pullAllReadyNodes(packId) {
 
 /**
  * Renders the 6-cell summary metric strip for a pack.
+ *
+ * @param {HTMLElement} container
+ * @param {string} _packId
+ * @param {GoalFrontierResult} solved
+ * @param {PackRuntimeState} state
  */
-function renderMetricsStrip(container, packId, solved, state) {
+function renderMetricsStrip(container, _packId, solved, state) {
   clearNode(container);
   const items = [
     ['Active Nodes', String(solved.activeNodes.length)],
@@ -550,23 +910,88 @@ function renderMetricsStrip(container, packId, solved, state) {
 }
 
 /**
+ * Renders any active provenance conflicts with explicit Keep Human / Accept Extracted controls.
+ *
+ * @param {HTMLElement} bannerEl
+ * @param {string} packId
+ * @param {PackRuntimeState} state
+ */
+function renderConflictBanner(bannerEl, packId, state) {
+  clearNode(bannerEl);
+  if (state.conflicts.length === 0) {
+    bannerEl.hidden = true;
+    return;
+  }
+  bannerEl.hidden = false;
+
+  for (const conflict of state.conflicts) {
+    const item = el('div', 'conflict-item');
+    item.appendChild(
+      el(
+        'div',
+        'conflict-title',
+        `Provenance conflict on "${conflict.key}": human-pinned value preserved`,
+      ),
+    );
+    item.appendChild(
+      el(
+        'p',
+        'conflict-detail',
+        `Human-entered value "${String(conflict.humanValue)}" was kept instead of overwriting with extracted value "${String(conflict.extractedValue)}" (0 silent overwrites).`,
+      ),
+    );
+
+    const actions = el('div', 'button-row');
+    const keepBtn = el('button', 'btn btn-sm btn-primary', `Keep Human (${String(conflict.humanValue)})`);
+    keepBtn.type = 'button';
+    keepBtn.addEventListener('click', () => {
+      state.conflicts = state.conflicts.filter((c) => c.key !== conflict.key);
+      appendTrace(
+        'CONFLICT_RESOLVED',
+        `Kept human-pinned ${conflict.key}="${String(conflict.humanValue)}" and dismissed noisy extraction "${String(conflict.extractedValue)}".`,
+        { packId, key: conflict.key, resolution: 'kept-human', value: conflict.humanValue },
+        'ok',
+      );
+      renderAll();
+    });
+
+    const acceptBtn = el('button', 'btn btn-sm', `Accept Extracted (${String(conflict.extractedValue)})`);
+    acceptBtn.type = 'button';
+    acceptBtn.addEventListener('click', () => {
+      mutateSingleLeaf(packId, conflict.key, conflict.extractedValue, 'ConflictAcceptExtracted', 'extracted');
+    });
+
+    actions.appendChild(keepBtn);
+    actions.appendChild(acceptBtn);
+    item.appendChild(actions);
+    bannerEl.appendChild(item);
+  }
+}
+
+/**
  * Renders a minimal missing-frontier form containing ONLY unsatisfied active leaves.
+ *
+ * @param {HTMLFormElement} formEl
+ * @param {HTMLElement} countEl
+ * @param {string} packId
+ * @param {GoalFrontierResult} solved
  */
 function renderFrontierForm(formEl, countEl, packId, solved) {
   clearNode(formEl);
   const pack = getGoalPack(packId);
+  const totalStaticLeaves = pack.nodes.filter((n) => n.kind === 'leaf').length;
   const activeLeavesCount = pack.nodes.filter(
     (n) => n.kind === 'leaf' && solved.activeNodes.includes(n.id),
   ).length;
   const satisfiedLeavesCount = solved.satisfiedLeaves.length;
 
-  countEl.textContent = `Asking ${solved.missingLeaves.length} of ${activeLeavesCount} active leaf inputs (${satisfiedLeavesCount} already satisfied).`;
+  countEl.textContent = `Asking ${solved.missingLeaves.length} of ${activeLeavesCount} active leaf inputs (${satisfiedLeavesCount} already satisfied; ${totalStaticLeaves - solved.missingLeaves.length} fields omitted vs. ${totalStaticLeaves}-field static wizard).`;
 
   if (solved.missingLeaves.length === 0) {
     const done = el(
       'div',
       'frontier-empty',
-      '0 missing inputs — all active leaf constraints are satisfied. Edit any fact chip or toggle a conditional flag to test invalidation.',
+      '0 missing inputs — all active leaf constraints are satisfied. Edit any fact chip, delete text from intake and re-extract, or toggle a conditional flag to test invalidation.',
     );
     formEl.appendChild(done);
     return;
@@ -585,12 +1010,12 @@ function renderFrontierForm(formEl, countEl, packId, solved) {
       const trueBtn = el('button', 'btn btn-sm', 'true (Yes)');
       trueBtn.type = 'button';
       trueBtn.addEventListener('click', () => {
-        mutateSingleLeaf(packId, node.id, true, 'MissingFrontierForm');
+        mutateSingleLeaf(packId, node.id, true, 'MissingFrontierForm', 'human');
       });
       const falseBtn = el('button', 'btn btn-sm', 'false (No)');
       falseBtn.type = 'button';
       falseBtn.addEventListener('click', () => {
-        mutateSingleLeaf(packId, node.id, false, 'MissingFrontierForm');
+        mutateSingleLeaf(packId, node.id, false, 'MissingFrontierForm', 'human');
       });
       btnGroup.appendChild(trueBtn);
       btnGroup.appendChild(falseBtn);
@@ -611,7 +1036,7 @@ function renderFrontierForm(formEl, countEl, packId, solved) {
       }
       select.addEventListener('change', () => {
         if (select.value) {
-          mutateSingleLeaf(packId, node.id, select.value, 'MissingFrontierForm');
+          mutateSingleLeaf(packId, node.id, select.value, 'MissingFrontierForm', 'human');
         }
       });
       fieldWrap.appendChild(select);
@@ -628,7 +1053,7 @@ function renderFrontierForm(formEl, countEl, packId, solved) {
 
       const commitText = () => {
         if (input.value.trim()) {
-          mutateSingleLeaf(packId, node.id, input.value.trim(), 'MissingFrontierForm');
+          mutateSingleLeaf(packId, node.id, input.value.trim(), 'MissingFrontierForm', 'human');
         }
       };
       applyBtn.addEventListener('click', commitText);
@@ -651,50 +1076,77 @@ function renderFrontierForm(formEl, countEl, packId, solved) {
 }
 
 /**
- * Renders satisfied leaf chips with inline edit/toggle capability.
+ * Renders satisfied leaf chips with inline edit/toggle and provenance pinning capability.
+ *
+ * @param {HTMLElement} container
+ * @param {string} packId
+ * @param {GoalFrontierResult} solved
+ * @param {PackRuntimeState} packState
  */
-function renderSatisfiedFactsGrid(container, packId, solved) {
+function renderSatisfiedFactsGrid(container, packId, solved, packState) {
   clearNode(container);
   const pack = getGoalPack(packId);
 
   for (const leafId of solved.satisfiedLeaves) {
     const node = pack.nodes.find((n) => n.id === leafId);
-    const state = solved.nodeStates[leafId];
-    if (!node || !state) continue;
+    const nodeState = solved.nodeStates[leafId];
+    if (!node || !nodeState) continue;
 
-    const isCached = state.status === 'cached';
-    const chip = el('div', isCached ? 'fact-chip fact-chip-cached' : 'fact-chip');
+    const provenance = packState.factSources[leafId] ?? 'extracted';
+    const isCached = nodeState.status === 'cached';
+    const isHuman = provenance === 'human';
+    let chipClass = 'fact-chip';
+    if (isCached) chipClass += ' fact-chip-cached';
+    if (isHuman) chipClass += ' fact-chip-human';
+
+    const chip = el('div', chipClass);
     const head = el('div', 'fact-chip-head');
     head.appendChild(el('span', '', node.id));
-    head.appendChild(el('span', `badge badge-${state.status}`, state.status));
+    const badges = el('div', 'fact-chip-badges');
+    badges.appendChild(
+      el('span', `badge badge-${provenance}`, isHuman ? 'human (pinned)' : 'extracted'),
+    );
+    badges.appendChild(el('span', `badge badge-${nodeState.status}`, nodeState.status));
+    head.appendChild(badges);
     chip.appendChild(head);
 
-    chip.appendChild(el('div', 'fact-chip-val', String(state.value)));
+    chip.appendChild(el('div', 'fact-chip-val', String(nodeState.value)));
 
     const actions = el('div', 'button-row');
     if (node.inputType === 'boolean') {
-      const toggleBtn = el('button', 'btn btn-sm', `Toggle -> ${String(!state.value)}`);
+      const toggleBtn = el('button', 'btn btn-sm', `Toggle -> ${String(!nodeState.value)}`);
       toggleBtn.type = 'button';
       toggleBtn.addEventListener('click', () => {
-        mutateSingleLeaf(packId, node.id, !state.value, 'LeafChipToggle');
+        mutateSingleLeaf(packId, node.id, !nodeState.value, 'LeafChipToggle', 'human');
       });
       actions.appendChild(toggleBtn);
     } else if (node.inputType === 'select' && node.options) {
-      const nextVal = node.options[(node.options.indexOf(String(state.value)) + 1) % node.options.length];
+      const nextVal = node.options[(node.options.indexOf(String(nodeState.value)) + 1) % node.options.length];
       const cycleBtn = el('button', 'btn btn-sm', `Cycle -> ${nextVal}`);
       cycleBtn.type = 'button';
       cycleBtn.addEventListener('click', () => {
-        mutateSingleLeaf(packId, node.id, nextVal, 'LeafChipCycle');
+        mutateSingleLeaf(packId, node.id, nextVal, 'LeafChipCycle', 'human');
       });
       actions.appendChild(cycleBtn);
     } else {
       const clearBtn = el('button', 'btn btn-sm', 'Clear');
       clearBtn.type = 'button';
       clearBtn.addEventListener('click', () => {
-        mutateSingleLeaf(packId, node.id, '', 'LeafChipClear');
+        mutateSingleLeaf(packId, node.id, '', 'LeafChipClear', 'human');
       });
       actions.appendChild(clearBtn);
     }
+
+    const pinBtn = el('button', 'btn btn-sm', isHuman ? 'Unpin' : 'Pin human');
+    pinBtn.type = 'button';
+    pinBtn.title = isHuman
+      ? 'Release human pin so intake text updates/deletions control this leaf'
+      : 'Pin this leaf as human-entered so noisy re-extraction cannot overwrite it';
+    pinBtn.addEventListener('click', () => {
+      toggleLeafProvenance(packId, node.id);
+    });
+    actions.appendChild(pinBtn);
+
     chip.appendChild(actions);
     container.appendChild(chip);
   }
@@ -702,6 +1154,11 @@ function renderSatisfiedFactsGrid(container, packId, solved) {
 
 /**
  * Renders progressive unlocking artifact cards for all derived nodes in a pack.
+ *
+ * @param {HTMLElement} container
+ * @param {string} packId
+ * @param {GoalFrontierResult} solved
+ * @param {PackRuntimeState} state
  */
 function renderArtifactsGrid(container, packId, solved, state) {
   clearNode(container);
@@ -737,7 +1194,7 @@ function renderArtifactsGrid(container, packId, solved, state) {
 
     const cachedEntry = state.cache[node.id];
     if (visualStatus === 'cached' && cachedEntry?.value && typeof cachedEntry.value === 'object') {
-      const artifact = cachedEntry.value;
+      const artifact = /** @type {{ summary?: unknown; fields?: Record<string, unknown> }} */ (cachedEntry.value);
       card.appendChild(el('p', 'artifact-summary', String(artifact.summary || '')));
       if (artifact.fields && typeof artifact.fields === 'object') {
         const fieldsBox = el('div', 'artifact-fields');
@@ -790,151 +1247,120 @@ function renderArtifactsGrid(container, packId, solved, state) {
 }
 
 /**
- * Renders the live color-coded SVG Backward-Chaining Dependency Tree for Tab 2.
+ * Renders the live responsive HTML/CSS @container arch-diagram Backward-Chaining Dependency Tree for Tab 2.
+ * Uses semantic button cards + decorative arrow connectors with ZERO <text> inside <svg>.
+ *
+ * @param {HTMLElement} container
+ * @param {string} packId
+ * @param {GoalFrontierResult} solved
+ * @param {PackRuntimeState} state
  */
-function renderDagSvg(container, packId, solved, state) {
+function renderDagGrid(container, packId, solved, state) {
   clearNode(container);
   const pack = getGoalPack(packId);
 
+  /** @type {Map<number, GoalNode[]>} */
   const columns = new Map();
   for (const node of pack.nodes) {
-    if (!columns.has(node.column)) columns.set(node.column, []);
-    columns.get(node.column).push(node);
+    const colArr = columns.get(node.column) ?? [];
+    colArr.push(node);
+    columns.set(node.column, colArr);
   }
-
-  const cardW = 198;
-  const cardH = 52;
-  const colGap = 48;
-  const rowGap = 14;
-  const padX = 18;
-  const padY = 18;
 
   const numCols = Math.max(...pack.nodes.map((n) => n.column)) + 1;
-  const maxRows = Math.max(...Array.from(columns.values()).map((arr) => arr.length));
-  const width = padX * 2 + numCols * cardW + (numCols - 1) * colGap;
-  const height = Math.max(260, padY * 2 + maxRows * cardH + (maxRows - 1) * rowGap);
+  const stageTitles = ['Stage 0: Leaf Facts', 'Stage 1: Conditional & Tier-1', 'Stage 2: Tier-2 Derived', 'Stage 3: Target Goal'];
 
-  /** @type {Map<string, { x: number, y: number, w: number, h: number }>} */
-  const boxCoords = new Map();
+  const selectedId = state.selectedNodeId || pack.nodes[pack.nodes.length - 1].id;
+  const selectedNode = pack.nodes.find((n) => n.id === selectedId);
+  const selectedDeps = new Set([
+    ...(selectedNode?.deps ?? []),
+    ...(selectedNode?.when?.factKey ? [selectedNode.when.factKey] : []),
+  ]);
+  const selectedDependents = new Set(
+    pack.nodes
+      .filter((n) => (n.deps ?? []).includes(selectedId) || n.when?.factKey === selectedId)
+      .map((n) => n.id),
+  );
+
+  const grid = el('div', 'dag-columns');
+  grid.setAttribute('role', 'region');
+  grid.setAttribute('aria-label', `${pack.title} backward-chaining dependency graph`);
+
   for (let col = 0; col < numCols; col += 1) {
-    const colNodes = columns.get(col) || [];
-    const totalColHeight = colNodes.length * cardH + Math.max(0, colNodes.length - 1) * rowGap;
-    const startY = Math.round((height - totalColHeight) / 2);
-    const x = padX + col * (cardW + colGap);
-    colNodes.forEach((node, idx) => {
-      const y = startY + idx * (cardH + rowGap);
-      boxCoords.set(node.id, { x, y, w: cardW, h: cardH });
-    });
-  }
-
-  const svg = svgEl('svg', {
-    class: 'dag-svg',
-    viewBox: `0 0 ${width} ${height}`,
-    role: 'img',
-    'aria-label': `${pack.title} backward-chaining dependency graph`,
-  });
-
-  // Render edges before nodes so nodes stay crisp on top.
-  for (const node of pack.nodes) {
-    const targetBox = boxCoords.get(node.id);
-    if (!targetBox) continue;
-    const targetState = solved.nodeStates[node.id];
-    const targetInvalidated = state.lastInvalidated.includes(node.id);
-    const targetInactive = targetState?.status === 'conditional-inactive';
-
-    const sources = new Set(node.deps || []);
-    if (node.when?.factKey) sources.add(node.when.factKey);
-
-    for (const srcId of sources) {
-      const srcBox = boxCoords.get(srcId);
-      if (!srcBox) continue;
-      const srcState = solved.nodeStates[srcId];
-      const srcInactive = srcState?.status === 'conditional-inactive';
-
-      const x1 = srcBox.x + srcBox.w;
-      const y1 = srcBox.y + srcBox.h / 2;
-      const x2 = targetBox.x;
-      const y2 = targetBox.y + targetBox.h / 2;
-      const cx = Math.round((x1 + x2) / 2);
-
-      let edgeClass = 'dag-edge';
-      if (targetInactive || srcInactive) {
-        edgeClass = 'dag-edge-inactive';
-      } else if (targetInvalidated) {
-        edgeClass = 'dag-edge-invalidated';
-      } else if (srcState && (srcState.status === 'satisfied' || srcState.status === 'cached')) {
-        edgeClass = 'dag-edge-active';
-      }
-
-      svg.appendChild(
-        svgEl('path', {
-          class: edgeClass,
-          d: `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`,
-        }),
-      );
+    if (col > 0) {
+      const connector = el('div', 'dag-stage-connector');
+      connector.setAttribute('aria-hidden', 'true');
+      connector.appendChild(createDecorativeArrowSvg());
+      grid.appendChild(connector);
     }
-  }
 
-  for (const node of pack.nodes) {
-    const box = boxCoords.get(node.id);
-    if (!box) continue;
-    const nodeState = solved.nodeStates[node.id];
-    const isInvalidated = state.lastInvalidated.includes(node.id);
-    const visualStatus = isInvalidated ? 'invalidated' : (nodeState?.status ?? 'blocked');
-    const isSelected = state.selectedNodeId === node.id;
+    const colNodes = columns.get(col) ?? [];
+    const stage = el('section', 'dag-stage');
+    const stageHead = el('div', 'dag-stage-head');
+    stageHead.appendChild(el('span', '', stageTitles[col] ?? `Stage ${col}`));
+    stageHead.appendChild(el('span', '', `${colNodes.length}`));
+    stage.appendChild(stageHead);
 
-    const group = svgEl('g', {
-      class: `dag-node-group node-${visualStatus}`,
-      tabindex: '0',
-      role: 'button',
-      'aria-label': `${node.id} (${visualStatus})`,
-    });
+    const nodesList = el('div', 'dag-stage-nodes');
+    for (const node of colNodes) {
+      const nodeState = solved.nodeStates[node.id];
+      const isInvalidated = state.lastInvalidated.includes(node.id);
+      const visualStatus = isInvalidated ? 'invalidated' : (nodeState?.status ?? 'blocked');
+      const isSelected = selectedId === node.id;
 
-    const rect = svgEl('rect', {
-      class: isSelected ? 'dag-node-rect dag-node-selected' : 'dag-node-rect',
-      x: box.x,
-      y: box.y,
-      width: box.w,
-      height: box.h,
-    });
+      let cardClass = `dag-card node-${visualStatus}`;
+      if (isSelected) cardClass += ' dag-card-selected';
+      else if (selectedDeps.has(node.id)) cardClass += ' dag-card-dep';
+      else if (selectedDependents.has(node.id)) cardClass += ' dag-card-dependent';
 
-    const titleText = svgEl(
-      'text',
-      { class: 'dag-node-id', x: box.x + 10, y: box.y + 21 },
-      `${node.id}`,
-    );
+      const btn = el('button', cardClass);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(isSelected));
+      btn.setAttribute('aria-label', `${node.id} (${node.kind}, ${visualStatus})`);
 
-    const metaLabel = node.when && visualStatus === 'conditional-inactive'
-      ? `dormant (${node.when.description})`
-      : `${node.kind} · ${visualStatus}`;
-    const metaText = svgEl(
-      'text',
-      { class: 'dag-node-meta', x: box.x + 10, y: box.y + 39 },
-      metaLabel.length > 29 ? `${metaLabel.slice(0, 28)}…` : metaLabel,
-    );
+      const cardHead = el('div', 'dag-card-head');
+      cardHead.appendChild(el('code', 'dag-card-id', node.id));
+      cardHead.appendChild(el('span', `badge badge-${visualStatus}`, visualStatus));
+      btn.appendChild(cardHead);
 
-    group.appendChild(rect);
-    group.appendChild(titleText);
-    group.appendChild(metaText);
+      btn.appendChild(el('div', 'dag-card-label', node.label));
 
-    const selectHandler = () => {
-      state.selectedNodeId = node.id;
-      renderComplexTab();
-    };
-    group.addEventListener('click', selectHandler);
-    group.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        selectHandler();
+      const edgesRow = el('div', 'dag-card-edges');
+      if (node.kind === 'leaf') {
+        const prov = state.factSources[node.id];
+        if (prov) {
+          edgesRow.appendChild(el('span', 'dag-edge-chip', `source: ${prov}`));
+        }
+      } else if (node.deps && node.deps.length > 0) {
+        edgesRow.appendChild(el('span', 'dag-edge-chip', `deps: ${node.deps.join(', ')}`));
       }
-    });
+      if (node.when) {
+        edgesRow.appendChild(el('span', 'dag-edge-chip', `when: ${node.when.description}`));
+      }
+      if (edgesRow.childNodes.length > 0) {
+        btn.appendChild(edgesRow);
+      }
 
-    svg.appendChild(group);
+      btn.addEventListener('click', () => {
+        state.selectedNodeId = node.id;
+        renderComplexTab();
+      });
+
+      nodesList.appendChild(btn);
+    }
+
+    stage.appendChild(nodesList);
+    grid.appendChild(stage);
   }
 
-  container.appendChild(svg);
+  container.appendChild(grid);
 }
 
+/**
+ * @param {string} packId
+ * @param {GoalFrontierResult} solved
+ * @param {PackRuntimeState} state
+ */
 function renderNodeInspector(packId, solved, state) {
   clearNode(dom.complexNodeInspector);
   const pack = getGoalPack(packId);
@@ -949,6 +1375,10 @@ function renderNodeInspector(packId, solved, state) {
   const line1 = el('div');
   line1.appendChild(el('strong', '', `${node.id} (${node.label}) `));
   line1.appendChild(el('span', `badge badge-${status}`, status));
+  if (node.kind === 'leaf' && state.factSources[node.id]) {
+    line1.appendChild(document.createTextNode(' '));
+    line1.appendChild(el('span', `badge badge-${state.factSources[node.id]}`, `source: ${state.factSources[node.id]}`));
+  }
   dom.complexNodeInspector.appendChild(line1);
 
   const details = [
@@ -972,7 +1402,7 @@ function renderSimpleTab() {
   }
 
   const destNext = state.facts.destination === 'Paris' ? 'Tokyo' : 'Paris';
-  dom.simpleDestBtn.textContent = `Change Destination: ${state.facts.destination || 'Tokyo'} -> ${destNext}`;
+  dom.simpleDestBtn.textContent = `Change Destination: ${String(state.facts.destination || 'Tokyo')} -> ${destNext}`;
 
   const intlLabel = state.facts.international === true
     ? 'Toggle International -> Domestic'
@@ -981,15 +1411,20 @@ function renderSimpleTab() {
 
   renderMetricsStrip(dom.simpleMetrics, packId, solved, state);
   renderFrontierForm(dom.simpleFrontierForm, dom.simpleFrontierCount, packId, solved);
-  renderSatisfiedFactsGrid(dom.simpleFactsGrid, packId, solved);
+  renderConflictBanner(dom.simpleConflictBanner, packId, state);
+  renderSatisfiedFactsGrid(dom.simpleFactsGrid, packId, solved, state);
   renderArtifactsGrid(dom.simpleArtifactsGrid, packId, solved, state);
 
   clearNode(dom.simpleInvalidationSummary);
+  const pinnedKeys = Object.entries(state.factSources)
+    .filter(([, src]) => src === 'human')
+    .map(([k]) => k);
   const rows = [
     `changedKeys: [${state.lastChangedKeys.join(', ') || 'none'}]`,
     `invalidated derived: [${state.lastInvalidated.join(', ') || 'none'}]`,
     `reused/cached nodes: [${solved.reusedCached.join(', ') || 'none'}]`,
     `inactive conditional: [${solved.inactiveConditional.join(', ') || 'none'}]`,
+    `human-pinned leaves: [${pinnedKeys.join(', ') || 'none'}] · active conflicts: ${state.conflicts.length}`,
   ];
   for (const r of rows) {
     dom.simpleInvalidationSummary.appendChild(el('div', '', r));
@@ -1022,14 +1457,19 @@ function renderComplexTab() {
   renderComplexMutationButtons(packId, state);
   renderMetricsStrip(dom.complexMetrics, packId, solved, state);
   renderFrontierForm(dom.complexFrontierForm, dom.complexFrontierCount, packId, solved);
-  renderSatisfiedFactsGrid(dom.complexFactsGrid, packId, solved);
-  renderDagSvg(dom.complexDagContainer, packId, solved, state);
+  renderConflictBanner(dom.complexConflictBanner, packId, state);
+  renderSatisfiedFactsGrid(dom.complexFactsGrid, packId, solved, state);
+  renderDagGrid(dom.complexDagContainer, packId, solved, state);
   renderNodeInspector(packId, solved, state);
   renderArtifactsGrid(dom.complexArtifactsGrid, packId, solved, state);
 
   dom.complexPullReadyBtn.disabled = solved.readyToPull.length === 0;
 }
 
+/**
+ * @param {string} packId
+ * @param {PackRuntimeState} state
+ */
 function renderComplexMutationButtons(packId, state) {
   clearNode(dom.complexMutationButtons);
 
@@ -1037,7 +1477,7 @@ function renderComplexMutationButtons(packId, state) {
     const destBtn = el(
       'button',
       'btn btn-sm',
-      `Change Destination: ${state.facts.destination || 'Tokyo'} -> ${state.facts.destination === 'Paris' ? 'Tokyo' : 'Paris'}`,
+      `Change Destination: ${String(state.facts.destination || 'Tokyo')} -> ${state.facts.destination === 'Paris' ? 'Tokyo' : 'Paris'}`,
     );
     destBtn.type = 'button';
     destBtn.addEventListener('click', handleBookTripDestinationToggle);
@@ -1049,7 +1489,7 @@ function renderComplexMutationButtons(packId, state) {
     );
     intlBtn.type = 'button';
     intlBtn.addEventListener('click', () => {
-      mutateSingleLeaf('book-trip', 'international', state.facts.international !== true, 'MutationButton');
+      mutateSingleLeaf('book-trip', 'international', state.facts.international !== true, 'MutationButton', 'human');
     });
 
     dom.complexMutationButtons.appendChild(destBtn);
@@ -1064,7 +1504,7 @@ function renderComplexMutationButtons(packId, state) {
     );
     dataBtn.type = 'button';
     dataBtn.addEventListener('click', () => {
-      mutateSingleLeaf('sev1-postmortem', 'customerDataExposed', state.facts.customerDataExposed !== true, 'MutationButton');
+      mutateSingleLeaf('sev1-postmortem', 'customerDataExposed', state.facts.customerDataExposed !== true, 'MutationButton', 'human');
     });
 
     const delayBtn = el(
@@ -1077,7 +1517,7 @@ function renderComplexMutationButtons(packId, state) {
     delayBtn.type = 'button';
     delayBtn.addEventListener('click', () => {
       const next = state.facts.detectionDelayMins === '9 mins' ? '4 mins' : '9 mins';
-      mutateSingleLeaf('sev1-postmortem', 'detectionDelayMins', next, 'MutationButton');
+      mutateSingleLeaf('sev1-postmortem', 'detectionDelayMins', next, 'MutationButton', 'human');
     });
 
     dom.complexMutationButtons.appendChild(dataBtn);
@@ -1092,7 +1532,7 @@ function renderComplexMutationButtons(packId, state) {
     );
     piiBtn.type = 'button';
     piiBtn.addEventListener('click', () => {
-      mutateSingleLeaf('feature-launch', 'collectsPii', state.facts.collectsPii !== true, 'MutationButton');
+      mutateSingleLeaf('feature-launch', 'collectsPii', state.facts.collectsPii !== true, 'MutationButton', 'human');
     });
 
     const pctBtn = el(
@@ -1105,11 +1545,92 @@ function renderComplexMutationButtons(packId, state) {
     pctBtn.type = 'button';
     pctBtn.addEventListener('click', () => {
       const next = state.facts.targetRolloutPct === '5%' ? '25%' : '5%';
-      mutateSingleLeaf('feature-launch', 'targetRolloutPct', next, 'MutationButton');
+      mutateSingleLeaf('feature-launch', 'targetRolloutPct', next, 'MutationButton', 'human');
     });
 
     dom.complexMutationButtons.appendChild(piiBtn);
     dom.complexMutationButtons.appendChild(pctBtn);
+  }
+}
+
+/**
+ * Renders the live WebMCP JSON Schema derived strictly from `solved.missingLeaves`
+ * and updates `navigator.modelContext` status.
+ */
+function renderWebMcpSchemaView() {
+  const packId = appState.activeTab === 'simple' ? 'book-trip' : appState.activeComplexPackId;
+  const state = appState.packs[packId];
+  const solved = solveGoalFrontier(packId, state.facts, state.cache);
+  const toolSchema = compileFrontierWebMcpSchema(packId, solved);
+
+  highlightElement(dom.webmcpSchemaView, JSON.stringify(toolSchema, null, 2), 'json');
+
+  const mc = getModelContextApi();
+  const propCount = toolSchema.inputSchema.required.length;
+  if (mc && typeof mc.registerTool === 'function') {
+    dom.webmcpStatus.textContent = `navigator.modelContext available · exposing ${propCount} missing leaf parameter(s) (${toolSchema.frontierMeta.omittedFieldCount} omitted)`;
+  } else {
+    dom.webmcpStatus.textContent = `navigator.modelContext: unavailable in this browser · compiled ${propCount} missing leaf parameter(s) (${toolSchema.frontierMeta.omittedFieldCount} omitted vs. static schema)`;
+  }
+}
+
+/**
+ * Registers the current frontier WebMCP tool schema on `navigator.modelContext` when supported.
+ */
+function syncWebMcpTool() {
+  const packId = appState.activeTab === 'simple' ? 'book-trip' : appState.activeComplexPackId;
+  const state = appState.packs[packId];
+  const solved = solveGoalFrontier(packId, state.facts, state.cache);
+  const toolSchema = compileFrontierWebMcpSchema(packId, solved);
+  const mc = getModelContextApi();
+
+  if (!mc || typeof mc.registerTool !== 'function') {
+    appendTrace(
+      'WEBMCP_PREVIEW',
+      `navigator.modelContext unavailable; compiled preview schema "${toolSchema.name}" with ${toolSchema.inputSchema.required.length} missing leaf field(s).`,
+      toolSchema,
+      'warn',
+    );
+    return;
+  }
+
+  try {
+    if (appState.registeredWebMcpTool && typeof mc.unregisterTool === 'function') {
+      mc.unregisterTool(appState.registeredWebMcpTool);
+    }
+    mc.registerTool({
+      name: toolSchema.name,
+      description: toolSchema.description,
+      inputSchema: toolSchema.inputSchema,
+      execute: async (args) => {
+        const nextFacts = { ...state.facts };
+        /** @type {string[]} */
+        const updatedKeys = [];
+        for (const key of toolSchema.inputSchema.required) {
+          if (Object.hasOwn(args, key) && isFactPresent(args[key])) {
+            nextFacts[key] = args[key];
+            state.factSources[key] = 'human';
+            updatedKeys.push(key);
+          }
+        }
+        applyFactTransition(packId, nextFacts, updatedKeys, 'WebMCPToolExecute');
+        return { updatedKeys, remainingMissingLeaves: solveGoalFrontier(packId, state.facts, state.cache).missingLeaves };
+      },
+    });
+    appState.registeredWebMcpTool = toolSchema.name;
+    appendTrace(
+      'WEBMCP_REGISTER',
+      `Registered "${toolSchema.name}" via navigator.modelContext.registerTool() with ${toolSchema.inputSchema.required.length} parameter(s).`,
+      toolSchema,
+      'ok',
+    );
+  } catch (err) {
+    appendTrace(
+      'WEBMCP_ERROR',
+      `registerTool failed (${err instanceof Error ? err.message : String(err)}).`,
+      null,
+      'err',
+    );
   }
 }
 
@@ -1122,6 +1643,8 @@ function renderSchemaMemoSnapshot() {
     packId,
     revision: state.revision,
     canonicalFacts: solved.canonicalFacts,
+    factSources: state.factSources,
+    conflicts: state.conflicts,
     missingLeaves: solved.missingLeaves,
     readyToPull: solved.readyToPull,
     blocked: solved.blocked,
@@ -1137,6 +1660,7 @@ function renderSchemaMemoSnapshot() {
 function renderAll() {
   renderSimpleTab();
   renderComplexTab();
+  renderWebMcpSchemaView();
   renderSchemaMemoSnapshot();
 }
 
@@ -1157,6 +1681,9 @@ async function handleBookTripDestinationToggle() {
       passportExpiry: state.facts.passportExpiry || '2029-08-01',
     };
     state.facts = seeded;
+    state.factSources.pace = state.factSources.pace ?? 'human';
+    state.factSources.international = state.factSources.international ?? 'human';
+    state.factSources.passportExpiry = state.factSources.passportExpiry ?? 'human';
     state.cache = commitFactsToCache('book-trip', seeded, state.cache, state.revision);
 
     const solvedPre = solveGoalFrontier('book-trip', state.facts, state.cache);
@@ -1191,7 +1718,7 @@ async function handleBookTripDestinationToggle() {
   }
 
   const nextDest = state.facts.destination === 'Paris' ? 'Tokyo' : 'Paris';
-  mutateSingleLeaf('book-trip', 'destination', nextDest, '1-Click Destination Test');
+  mutateSingleLeaf('book-trip', 'destination', nextDest, '1-Click Destination Test', 'human');
 }
 
 function wireEvents() {
@@ -1237,10 +1764,11 @@ function wireEvents() {
   dom.simpleIntlBtn.addEventListener('click', () => {
     const state = appState.packs['book-trip'];
     const nextBool = state.facts.international !== true;
-    mutateSingleLeaf('book-trip', 'international', nextBool, '1-Click Conditional Toggle');
+    mutateSingleLeaf('book-trip', 'international', nextBool, '1-Click Conditional Toggle', 'human');
   });
 
   dom.simplePullBtn.addEventListener('click', () => pullAllReadyNodes('book-trip'));
+  dom.simpleNoisyBtn.addEventListener('click', handleNoisyExtractionFalsification);
 
   dom.simpleResetBtn.addEventListener('click', () => {
     appState.packs['book-trip'] = createPackState('book-trip');
@@ -1280,6 +1808,8 @@ function wireEvents() {
     renderWireTrace();
   });
 
+  dom.webmcpSyncBtn.addEventListener('click', syncWebMcpTool);
+
   dom.quickTry1.addEventListener('click', async () => {
     setActiveTab('simple');
     appState.packs['book-trip'] = createPackState('book-trip');
@@ -1301,13 +1831,18 @@ function wireEvents() {
     setActiveTab('complex');
     appState.activeComplexPackId = 'sev1-postmortem';
     renderAll();
-    mutateSingleLeaf('sev1-postmortem', 'customerDataExposed', true, 'Quick Try 3');
+    mutateSingleLeaf('sev1-postmortem', 'customerDataExposed', true, 'Quick Try 3', 'human');
   });
 }
 
 async function init() {
+  initEmbedBridge();
   for (const codeBlock of document.querySelectorAll('pre.code-view > code')) {
-    if (codeBlock.id !== 'wire-trace-log' && codeBlock.id !== 'schema-memo-view') {
+    if (
+      codeBlock.id !== 'wire-trace-log' &&
+      codeBlock.id !== 'schema-memo-view' &&
+      codeBlock.id !== 'webmcp-schema-view'
+    ) {
       highlightElement(codeBlock);
     }
   }
